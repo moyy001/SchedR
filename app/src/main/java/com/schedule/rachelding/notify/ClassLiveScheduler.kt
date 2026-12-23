@@ -5,8 +5,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import androidx.core.content.ContextCompat
 import android.net.Uri
+import androidx.core.content.ContextCompat
 import com.schedule.rachelding.MainActivity
 import com.schedule.rachelding.data.local.CourseAdjustmentStore
 import com.schedule.rachelding.data.local.SettingsStore
@@ -24,6 +24,12 @@ import java.time.ZoneId
 // timeout firing at exactly the next alarm can remove the freshly enqueued card.
 // This is a cleanup watchdog, not the alarm or the countdown deadline.
 internal fun classNotificationExpiry(boundaryMs: Long): Long = boundaryMs + 15_000L
+
+// Android can also send deleteIntent at timeout. A late deletion belongs to
+// the expired phase, not to a "知道了" tap for the rest of the course.
+internal fun isLiveCardDismissal(action: String?, boundaryMs: Long, nowMs: Long): Boolean =
+    action == ClassLiveScheduler.ACTION_DISMISS ||
+        (action == ClassLiveScheduler.ACTION_REMOVED && boundaryMs > nowMs)
 
 /**
  * 上课提醒的排程核心（对齐铁大通 CourseLiveIsland 的驱动方式）。
@@ -44,6 +50,8 @@ object ClassLiveScheduler {
     const val NOTIFICATION_ID_TEST = 8402
     const val ACTION_SYNC = "com.schedule.rachelding.CLASS_LIVE_SYNC"
     const val ACTION_DISMISS = "com.schedule.rachelding.CLASS_LIVE_DISMISS"
+    internal const val ACTION_REMOVED = "com.schedule.rachelding.CLASS_LIVE_REMOVED"
+    internal const val EXTRA_BOUNDARY_MS = "phase_boundary_ms"
     const val EXTRA_OCCURRENCE_KEY = "occurrence_key"
     const val EXTRA_NOTIFY_ID = "notify_id"
 
@@ -163,6 +171,7 @@ object ClassLiveScheduler {
                 live = true,
                 contentIntent = contentIntent(app),
                 dismissIntent = dismissIntent(app, state.occurrenceKey, NOTIFICATION_ID),
+                removalIntent = removalIntent(app, state.occurrenceKey, countdownTarget),
             )
             if (ClassLiveUpdates.post(app, NOTIFICATION_ID, payload, nowMs) && !silent) {
                 store.markAlerted(alertKey)
@@ -264,6 +273,20 @@ object ClassLiveScheduler {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+    // Use a distinct identity per boundary. A queued deletion of the previous
+    // card must not inherit the latest deadline via FLAG_UPDATE_CURRENT.
+    private fun removalIntent(context: Context, key: String, boundaryMs: Long): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            RC_DISMISS_BASE + NOTIFICATION_ID,
+            Intent(context, ClassNoticeReceiver::class.java)
+                .setAction(ACTION_REMOVED)
+                .setData(Uri.fromParts("classnotice", "$key#$boundaryMs", null))
+                .putExtra(EXTRA_OCCURRENCE_KEY, key)
+                .putExtra(EXTRA_BOUNDARY_MS, boundaryMs),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
     private fun contentIntent(context: Context): PendingIntent {
         val open = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -317,6 +340,8 @@ internal class ClassLiveStateStore(context: Context) {
 /** 上课提醒闹钟 / 通知动作的统一广播接收器。 */
 class ClassNoticeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val receivedMs = System.currentTimeMillis()
+        val boundaryMs = intent.getLongExtra(ClassLiveScheduler.EXTRA_BOUNDARY_MS, 0L)
         val pending = goAsync()
         val app = context.applicationContext
         val action = intent.action
@@ -325,8 +350,15 @@ class ClassNoticeReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 runCatching { when (action) {
-                    ClassLiveScheduler.ACTION_DISMISS ->
-                        ClassLiveScheduler.dismissAndResync(app, key, notifyId)
+                    ClassLiveScheduler.ACTION_DISMISS, ClassLiveScheduler.ACTION_REMOVED -> {
+                        if (isLiveCardDismissal(action, boundaryMs, receivedMs)) {
+                            ClassLiveScheduler.dismissAndResync(app, key, notifyId)
+                        } else {
+                            // Timeout with delayed/missing alarm: recompute the current
+                            // phase rather than muting this occurrence.
+                            ClassLiveScheduler.syncCourseAlarm(app)
+                        }
+                    }
                     Intent.ACTION_SCREEN_ON, Intent.ACTION_TIME_TICK -> ClassLiveScheduler.catchUpIfLate(app)
                     WakeReminder.ACTION -> ClassLiveScheduler.syncNow(app)
                     ClassLiveScheduler.ACTION_SYNC, ClassLiveScheduler.ACTION_REFRESH -> ClassLiveScheduler.syncCourseAlarm(app)

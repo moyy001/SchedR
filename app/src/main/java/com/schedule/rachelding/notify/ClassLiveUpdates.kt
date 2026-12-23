@@ -63,6 +63,8 @@ object ClassLiveUpdates {
         val contentIntent: PendingIntent,
         val dismissIntent: PendingIntent? = null,
         val dismissLabel: String = "知道了",
+        /** 系统也会在超时后触发删除回调，不能与「知道了」共用同一个动作。 */
+        val removalIntent: PendingIntent? = null,
     )
 
     fun ensureChannels(context: Context) {
@@ -248,8 +250,8 @@ object ClassLiveUpdates {
             })
         }
 
+        payload.removalIntent?.let { builder.setDeleteIntent(it) }
         payload.dismissIntent?.let { intent ->
-            builder.setDeleteIntent(intent)
             builder.addAction(Notification.Action.Builder(null, payload.dismissLabel, intent).build())
         }
         return builder.build()
@@ -284,8 +286,8 @@ object ClassLiveUpdates {
         } else {
             builder.setShowWhen(false)
         }
+        payload.removalIntent?.let { builder.setDeleteIntent(it) }
         payload.dismissIntent?.let { intent ->
-            builder.setDeleteIntent(intent)
             builder.addAction(0, payload.dismissLabel, intent)
         }
         return builder.build()

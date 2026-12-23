@@ -128,4 +128,29 @@ class LiveTransitionTest {
         val off = book.copy(campus = book.campus.withOverride(day, DayOverride(dayOff = true)))
         assertTrue(at("08:10", settings = off).phaseAtMs.isEmpty())
     }
+
+    @Test fun timeoutCannotDismissTheNextPhaseOrNextCourse() {
+        // Old builds had the same PendingIntent for timeout and explicit dismissal.
+        for ((boundary, expected) in listOf(
+            "07:50" to "第 1/2 节", "08:35" to "课间", "08:45" to "第 2/2 节", "09:30" to "20分后",
+        )) {
+            val deadline = ms(boundary)
+            val expiry = classNotificationExpiry(deadline)
+            assertFalse(isLiveCardDismissal(ClassLiveScheduler.ACTION_REMOVED, deadline, deadline))
+            assertFalse(isLiveCardDismissal(ClassLiveScheduler.ACTION_REMOVED, deadline, expiry))
+            assertFalse(isLiveCardDismissal(ClassLiveScheduler.ACTION_REMOVED, deadline, expiry + 60_000))
+            assertEquals(expected, at("$boundary:15").state?.shortText)
+        }
+        assertFalse(isLiveCardDismissal(ClassLiveScheduler.ACTION_REMOVED, 0L, ms("07:50")))
+        assertFalse(isLiveCardDismissal(null, ms("07:50"), ms("07:40")))
+    }
+
+    @Test fun userSwipeBeforeBoundaryAndExplicitAcknowledgementStillSilenceTheOccurrence() {
+        val deadline = ms("08:35")
+        assertTrue(isLiveCardDismissal(ClassLiveScheduler.ACTION_REMOVED, deadline, deadline - 1))
+        assertTrue(isLiveCardDismissal(ClassLiveScheduler.ACTION_DISMISS, 0L, deadline + 15_000))
+        val dismissed = setOf(at("08:31").state!!.occurrenceKey)
+        assertNull(at("08:45", dismissed = dismissed).state)
+        assertTrue(at("09:30", dismissed = dismissed).state!!.title.contains("课程乙"))
+    }
 }

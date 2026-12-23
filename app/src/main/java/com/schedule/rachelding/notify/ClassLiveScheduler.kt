@@ -4,6 +4,8 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import android.net.Uri
 import com.schedule.rachelding.MainActivity
 import com.schedule.rachelding.data.local.CourseAdjustmentStore
@@ -47,6 +49,7 @@ object ClassLiveScheduler {
 
     private const val RC_ALARM = 8411
     private const val RC_REFRESH = 8418
+    private const val RC_PHASE = 8450
     internal const val ACTION_REFRESH = "com.schedule.rachelding.CLASS_LIVE_REFRESH"
     private const val RC_DISMISS_BASE = 8420
     private const val COLOR_NORMAL = 0xFF174B8E.toInt()
@@ -54,6 +57,34 @@ object ClassLiveScheduler {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
+
+    // The process can survive a delayed alarm. While a real live card exists,
+    // catch up at screen-on / clock tick, but never replay a missed lesson.
+    // No persistent service, countdown polling or new permission is involved.
+    private val catchUpReceiver = ClassNoticeReceiver()
+    private var watchingPhase = false
+    private var phaseDeadlineMs = Long.MAX_VALUE
+
+    private fun watchPhase(app: Context, state: ClassNotice.State?) {
+        phaseDeadlineMs = state?.takeIf { it.live && it.untilMs > 0L }?.untilMs ?: Long.MAX_VALUE
+        val needed = phaseDeadlineMs != Long.MAX_VALUE
+        if (needed == watchingPhase) return
+        runCatching {
+            if (needed) {
+                val filter = IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_TIME_TICK) }
+                ContextCompat.registerReceiver(app, catchUpReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            } else {
+                app.unregisterReceiver(catchUpReceiver)
+            }
+            watchingPhase = needed
+        }.onFailure { android.util.Log.w("ClassLive", "Phase recovery receiver unavailable", it) }
+    }
+
+    internal suspend fun catchUpIfLate(context: Context) = mutex.withLock {
+        if (System.currentTimeMillis() >= phaseDeadlineMs) {
+            syncLocked(context.applicationContext, updateMorning = false)
+        }
+    }
 
     fun requestSync(context: Context) {
         val app = context.applicationContext
@@ -109,7 +140,6 @@ object ClassLiveScheduler {
             val alertKey = "${state.occurrenceKey}|${state.kind.name}"
             val silent = !state.alertDue || store.wasAlerted(alertKey)
             val warn = state.remainingMinutes in 0..5
-            val deadlineMs = if (state.kind == ClassNotice.Kind.BEFORE) state.startAtMs else state.endAtMs
             // 倒计时目标跟着小节走：课前=上课时刻；某节中=本节结束；课间=下一节开始
             val countdownTarget = if (state.kind == ClassNotice.Kind.BEFORE) state.startAtMs
             else state.untilMs.takeIf { it > 0L } ?: state.endAtMs
@@ -127,7 +157,8 @@ object ClassLiveScheduler {
                 progress = state.progress?.let { (it * 100f).toInt().coerceIn(0, 100) },
                 accentColor = if (warn) COLOR_WARN else COLOR_NORMAL,
                 countdownTargetMs = countdownTarget,
-                expiresAtMs = classNotificationExpiry(deadlineMs),
+                // Never leave a first-period card up until the end of the entire block.
+                expiresAtMs = classNotificationExpiry(countdownTarget),
                 silentUpdate = silent,
                 live = true,
                 contentIntent = contentIntent(app),
@@ -166,11 +197,20 @@ object ClassLiveScheduler {
         val startup = times.isEmpty() && plan.state == null
         repeat(ClassNotice.MAX_WAKE_ALARMS) { slot ->
             val at = if (startup && slot == 0) refresh else times.getOrNull(slot)
-            ClassLiveAlarms.schedule(app, syncIntent(app, slot), at?.coerceAtLeast(nowMs + 500L))
+            ClassLiveAlarms.schedule(app, alarmIntent(app, RC_ALARM + slot), at?.coerceAtLeast(nowMs + 500L))
+        }
+        // Each pending intent is independent. Losing a minute tick cannot strand
+        // the first period, and a missed recess alarm does not lose the resume alarm.
+        repeat(ClassNotice.MAX_PHASE_ALARMS) { slot ->
+            ClassLiveAlarms.schedule(
+                app, alarmIntent(app, RC_PHASE + slot),
+                plan.phaseAtMs.getOrNull(slot)?.coerceAtLeast(nowMs + 500L), wake = true,
+            )
         }
         ClassLiveAlarms.schedule(
             app, refreshIntent(app), refresh?.takeUnless { startup }?.coerceAtLeast(nowMs + 500L), wake = false,
         )
+        watchPhase(app, plan.state)
     }
 
     /** 取消排程与通知（关闭开关 / 清空课表 / 无通知权限时）。 */
@@ -204,10 +244,10 @@ object ClassLiveScheduler {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-    private fun syncIntent(context: Context, slot: Int): PendingIntent =
+    private fun alarmIntent(context: Context, requestCode: Int): PendingIntent =
         PendingIntent.getBroadcast(
             context,
-            RC_ALARM + slot,
+            requestCode,
             Intent(context, ClassNoticeReceiver::class.java).setAction(ACTION_SYNC),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -287,10 +327,11 @@ class ClassNoticeReceiver : BroadcastReceiver() {
                 runCatching { when (action) {
                     ClassLiveScheduler.ACTION_DISMISS ->
                         ClassLiveScheduler.dismissAndResync(app, key, notifyId)
+                    Intent.ACTION_SCREEN_ON, Intent.ACTION_TIME_TICK -> ClassLiveScheduler.catchUpIfLate(app)
                     WakeReminder.ACTION -> ClassLiveScheduler.syncNow(app)
                     ClassLiveScheduler.ACTION_SYNC, ClassLiveScheduler.ACTION_REFRESH -> ClassLiveScheduler.syncCourseAlarm(app)
                     else -> Unit
-                } }
+                } }.onFailure { android.util.Log.w("ClassLive", "Unable to refresh class phase", it) }
             } finally {
                 pending.finish()
             }

@@ -1,0 +1,499 @@
+package com.schedule.rachelding.ui
+
+import com.schedule.rachelding.ui.theme.cds.CdsIcons
+import com.schedule.rachelding.ui.theme.cds.CdsSpace
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.getValue
+import com.schedule.rachelding.ui.common.GlassTabBar
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.schedule.rachelding.ui.glass.GlassElevation
+import com.schedule.rachelding.ui.glass.liquidGlassSurface
+import com.schedule.rachelding.ui.profile.ProfileScreen
+import com.schedule.rachelding.ui.navigation.LocalPredictiveBack
+import com.schedule.rachelding.ui.navigation.RetainedTabs
+import com.schedule.rachelding.ui.schedule.ScheduleScreen
+import com.schedule.rachelding.data.local.BottomBarConfig
+import com.schedule.rachelding.data.local.TabId
+import com.schedule.rachelding.ui.theme.InkGray
+import com.schedule.rachelding.ui.theme.BarScrim
+import com.schedule.rachelding.ui.theme.appBackground
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.shapes.Capsule
+
+/**
+ * tab id → (图标, 名称)。
+ *
+ * 与 [com.schedule.rachelding.data.local.TabId] 一一对应：
+ * id 决定页面内容，顺序与显隐由 BottomBarConfig 决定，
+ * 所以这里只做「查定义」，不再承担排序职责。
+ */
+private val TabDefs: Map<Int, Pair<ImageVector, String>> = mapOf(
+    0 to (CdsIcons.CalendarMonth to "课程"),
+    // 日程用 Schedule（表盘 + 指针），与「课程」的 CalendarMonth（日历格子）在轮廓上
+    // 区分明显；之前用的 EventNote 也是带横线的纸面，缩小到 22dp 后和日历几乎一样。
+    1 to (CdsIcons.Schedule to "首页"),
+    2 to (CdsIcons.Inventory2 to "快递"),
+    3 to (CdsIcons.Person to "我的"),
+)
+
+/** tab id 与 BottomBarConfig 里字符串 id 的映射（同一套语义，两处表示） */
+private val TAB_ID_BY_INDEX = listOf(
+    TabId.COURSE, TabId.SCHEDULE, TabId.EXPRESS, TabId.PROFILE,
+)
+
+private fun indexOfTabId(id: String): Int = TAB_ID_BY_INDEX.indexOf(id).takeIf { it >= 0 } ?: 0
+
+/**
+ * 把用户配置解析成实际要渲染的 tab 列表。
+ *
+ * 返回的每一项是 (tab id, 图标, 名称)，
+ * **顺序即渲染顺序**，长度即底栏档位数。
+ */
+private fun resolveTabs(config: BottomBarConfig): List<Triple<Int, ImageVector, String>> {
+    val out = ArrayList<Triple<Int, ImageVector, String>>(config.visible.size)
+    for (id in config.visible) {
+        val idx = indexOfTabId(id)
+        val def = TabDefs[idx] ?: continue
+        out.add(Triple(idx, def.first, def.second))
+    }
+    if (out.isEmpty()) {
+        // 兜底：配置全空时回到默认 4 个，绝不让底栏消失
+        for (entry in TabDefs.entries.sortedBy { it.key }) {
+            out.add(Triple(entry.key, entry.value.first, entry.value.second))
+        }
+    }
+    return out
+}
+
+/** 画布排课模式开关：开启时底栏让位，把底部空间还给排课表单 */
+val LocalArrangeMode = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
+
+/** 主框架：内容 + 悬浮液态玻璃底栏（backdrop 实时折射课程内容） */
+@Composable
+fun MainScaffold(viewModel: MainViewModel) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val route by viewModel.navigation.collectAsStateWithLifecycle()
+    /** 底栏顺序与显隐：用户改完立刻生效 */
+    val bottomBarConfig by viewModel.bottomBar.collectAsStateWithLifecycle()
+    // 提前取好 context：面板里的身份码入口要用，而它比原来那处 context 声明更早。
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val tabs = remember(bottomBarConfig) { resolveTabs(bottomBarConfig) }
+    val homeTab = remember(bottomBarConfig) { CampusNavigation.home(bottomBarConfig.visible) }
+    val tabStateHolder = rememberSaveableStateHolder()
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(route.selectedTab, route.expressTab) { focusManager.clearFocus(force = true) }
+    val backdrop = rememberLayerBackdrop()
+    // 画布排课模式：底栏让位，否则会压住底部的排课表单（demo 也是这么处理的）
+    var arrangeActive by remember { mutableStateOf(false) }
+
+    // ── 底栏中央上滑面板
+    var sheetOpen by remember { mutableStateOf(false) }
+    // 上滑累计位移（px）；超过阈值就展开
+    var pullUp by remember { mutableStateOf(0f) }
+    // ★ 跟手阶段（册16 位移轴·抽屉的前置）
+    //
+    //   原来只有「累计位移超过 22dp 就置 sheetOpen=true」这一条路，
+    //   手感和开关一样：划一下、啪地出来，中间没有任何过渡。
+    //
+    //   现在把手势拆成两段：
+    //     拖动中 → pullFraction 0..1 连续跟随手指，面板同步上浮（跟手）
+    //     松手   → 按「位移 + 速度」决定开/关，交给 spring 落位
+    //
+    //   只有超过 12% 才开始跟手，避免轻触时面板跟着抖。
+    var pullFraction by remember { mutableStateOf(0f) }
+    // ★ 把手位移直接从 pullUp 算，不用 Animatable。
+    //
+    //   原来用 Animatable + 每帧 launch 协程 snapTo，多个协程抢同一个
+    //   Animatable 会互相打断，手感是高频抽搐。
+    //   这里的位移是「拖动的纯函数」，没有任何动画插值需求：
+    //   手指划多少，把手就移多少（阻尼 0.5），松手 pullUp 归零就自然回位。
+    //   要回弹的顺滑感，用 animateFloatAsState 做一次插值即可，它内部只有一个协程。
+    val handleLift by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = (pullUp / 2f).coerceIn(0f, 40f),
+        animationSpec = androidx.compose.animation.core.spring(
+            // ζ=0.6 的过冲 = e^(-πζ/√(1-ζ²)) = 9.48%，超 skill 的 ≤8%。
+            // 0.72 → 3.84%，同时保持「弹一下」的手感，不会软成阻尼。
+            dampingRatio = 0.72f,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+        ),
+        label = "handle-lift",
+    )
+    // 触点反馈：按住时把手横向绷开一点点（微交互 160–260ms，册3/10）
+    var handlePressed by remember { mutableStateOf(false) }
+    val handleScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (handlePressed || pullFraction > 0.02f) 1.35f else 1f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+        label = "handle-scale",
+    )
+    // ★ 宽度是 Dp，必须用 animateDpAsState。
+    //   animateFloatAsState 只吃 Float —— 写成 30.dp 会报
+    //   "Argument type mismatch: actual type is 'Dp', but 'Float' was expected"。
+    val handleWidth by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (handlePressed || pullFraction > 0.02f) 30.dp else 20.dp,
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 200,
+            easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f),
+        ),
+        label = "handle-width",
+    )
+    val pullThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+        22.dp.toPx()
+    }
+
+    // ── 震动反馈（四个节点分档）
+    //
+    //   项目原有做法是统一 KEYBOARD_TAP（轻震），够用但「不爽」。
+    //   这里按交互语义分档，不同事件给不同手感：
+    //
+    //     按住把手        → VIRTUAL_KEY      极轻，确认「摸到了」
+    //     越过展开阈值    → CONFIRM          中重，明确「成了」
+    //     面板展开完成    → SEGMENT_TICK     轻，落位结束
+    //     甩动关闭 / 上滑开 → GESTURE_START  重，动作起点
+    //
+    //   ★ 荣耀/华为 ROM 的坑：Compose 的 HapticFeedbackType.TextHandleMove
+    //     会被归类成「文本光标移动」而静默忽略，所以全部走
+    //     View.performHapticFeedback + FLAG_IGNORE_GLOBAL_SETTING
+    //     （与 MainScaffold 底栏、StudyScreen 保持同一套）。
+    val hapticView = androidx.compose.ui.platform.LocalView.current
+    val hapticOf: (Int) -> Unit = { kind ->
+        runCatching {
+            hapticView.performHapticFeedback(
+                kind,
+                android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING,
+            )
+        }
+        Unit
+    }
+    // 阈值穿越只响一次，避免拖动过程中连续震
+    var thresholdArmed by remember { mutableStateOf(true) }
+
+    // ── 上滑工具栏
+    //
+    //   ★ 条目集合和「常用应用」相同：可选工具都是 QuickAppId.ALL，
+    //     图标、文案、点击动作同一套（sheetItemOf / quickAction）。
+    //   ★ 但**不是同步的设置**：留哪几个、什么顺序各存一份
+    //     （quick_apps.json / sheet_tools.json），改一边不会动另一边。
+    val sheetToolStore = remember { com.schedule.rachelding.data.local.SheetToolsStore(context) }
+    var sheetIds by remember { mutableStateOf(sheetToolStore.load().ids) }
+    var sheetEditing by remember { mutableStateOf(false) }
+
+    /** 常用应用 id → 动作。首页宫格与上滑工具栏共用，不再各写一份 */
+    val quickAction: (String) -> Unit = { id ->
+        val Q = com.schedule.rachelding.data.local.QuickAppId
+        when (id) {
+            Q.TIMETABLE -> { viewModel.jumpToday(); viewModel.setTab(0) }
+            Q.CALENDAR -> viewModel.openCalendar()
+            Q.EXPRESS -> viewModel.openExpress()
+            Q.IDENTITY -> viewModel.openExpress(0)
+            Q.PROFILE -> viewModel.setTab(3)
+        }
+    }
+    /** id → 面板格子。图标直接复用首页宫格那套 iconOf，两处长得一模一样 */
+    val sheetItemOf: (String) -> SheetItem = { id ->
+        val Q = com.schedule.rachelding.data.local.QuickAppId
+        val hint = when (id) {
+            Q.TIMETABLE -> "回到本周课表"
+            Q.CALENDAR -> "查看作息与临时调整"
+            Q.EXPRESS -> "身份码 · 包裹动态 · 取件码"
+            Q.IDENTITY -> "出示快递身份码"
+            else -> "个人资料与设置"
+        }
+        SheetItem(
+            id = id,
+            label = Q.label(id),
+            icon = com.schedule.rachelding.ui.agenda.iconOf(id),
+            hint = hint,
+            onClick = { quickAction(id) },
+        )
+    }
+
+    // 候选固定按 QuickAppId.ALL 排，编辑态不会因为「当前顺序」而跳来跳去
+    val sheetCandidates = remember(quickAction) {
+        com.schedule.rachelding.data.local.QuickAppId.ALL.map(sheetItemOf)
+    }
+    val sheetItems = remember(quickAction, sheetIds) { sheetIds.map(sheetItemOf) }
+    // 返回键：先关功能面板，再回首页，最后才交给系统退出。
+    // 这里只兜住「停在某个 tab 里按返回」这一层。
+    androidx.activity.compose.BackHandler(
+        enabled = sheetOpen || route.selectedTab != homeTab,
+    ) {
+        if (sheetOpen) {
+            sheetOpen = false
+            sheetEditing = false
+        } else {
+            viewModel.setTab(homeTab)
+        }
+    }
+
+    val covered = route.expressTab != null
+    val previewAllowed = !sheetOpen && !covered && state.calendarRequest == null
+    val touching = remember { MutableStateFlow(false) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)
+            // Observe only: never consume a gesture from the lens, list or screen.
+            .pointerInput(touching) {
+                try {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            touching.value = event.changes.any { it.pressed }
+                        }
+                    }
+                } finally { touching.value = false }
+            }
+            .background(appBackground())
+    ) {
+        // 内容注册为玻璃折射源：底栏实时折射滚动的课程卡片
+        Box(
+            Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop)
+        ) {
+            RetainedTabs(
+                selected = route.selectedTab,
+                covered = covered,
+                mayPrepareCourses = previewAllowed && TabId.COURSE in bottomBarConfig.visible,
+                touching = touching,
+            ) { tab ->
+                tabStateHolder.SaveableStateProvider(tab) {
+                    CompositionLocalProvider(
+                        LocalPredictiveBack provides state.settings.predictiveBack,
+                        LocalArrangeMode provides { on: Boolean -> arrangeActive = on },
+                    ) {
+                        when (tab) {
+                            1 -> com.schedule.rachelding.ui.agenda.AgendaScreen(
+                                viewModel = viewModel,
+                                // 常用应用的动作统一在 quickAction 里解释，工具栏共用同一个
+                                onQuickAction = quickAction,
+                                canShowPreview = previewAllowed,
+                            )
+                            3 -> ProfileScreen(viewModel)
+                            else -> ScheduleScreen(viewModel)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 排课模式收起底栏：底部整块让给排课表单，避免两张卡叠在一起
+        androidx.compose.animation.AnimatedVisibility(
+            visible = !arrangeActive && !covered,
+            enter = fadeIn(tween(com.schedule.rachelding.ui.theme.cds.CdsMotion.durSnap)),
+            exit = fadeOut(tween(com.schedule.rachelding.ui.theme.cds.CdsMotion.durSnap)),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Box {
+                GlassTabBar(
+                    tabs = tabs,
+                    selectedId = if (route.expressTab != null) 2 else route.selectedTab,
+                    onTabSelected = viewModel::setTab,
+                    backdrop = backdrop,
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp)
+                        .navigationBarsPadding()
+                        .padding(bottom = CdsSpace.sm),
+                )
+
+                // ★ 底栏中央上滑把手。
+                //
+                //   底栏 4 个 tab 已经占满宽度，再加功能只能缩图标或做二级菜单。
+                //   这里在中央叠一个很小的把手，**上滑**弹出功能抽屉。
+                //
+                //   注意是上滑不是点击：用 draggable 记录纵向位移，
+                //   累计上滑超过阈值才展开（同时点一下也能开，作为兜底）。
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        // ★ offset 用 handleLift 驱动，让把手真的跟着手指上移。
+                        //   原来只用 draggable 累加数值、但没把数值画出来，
+                        //   所以手感是「划了但把手不动」。
+                        .offset(y = (-14).dp - (handleLift / 2).dp)
+                        .size(width = 48.dp, height = 22.dp)
+                        .clip(Capsule())
+                        .liquidGlassSurface(
+                            backdrop = backdrop,
+                            elevation = GlassElevation.Chrome,
+                            lensDp = 18.dp,
+                            chromatic = true,
+                            shadowAlpha = 0.06f,
+                            highlightAlpha = 0.60f,
+                            onSurface = {
+                                drawRect(BarScrim.copy(alpha = BarScrim.alpha + 0.08f))
+                            },
+                        )
+                        .draggable(
+                            orientation = Orientation.Vertical,
+                            state = rememberDraggableState { delta ->
+                                // ★ 不要在这里 launch 协程去 snapTo。
+                                //
+                                //   拖动回调每帧都会触发，每帧 launch 一个新协程抢着
+                                //   snapTo 同一个 Animatable，互相打断 —— 表现就是把手
+                                //   高频抖动（抽搐）。
+                                //   Animatable 本身有互斥，正确做法是只用一个常驻协程
+                                //   去消费目标值，这里只更新状态。
+                                if (delta < 0) {
+                                    pullUp += -delta
+                                    // 跟手进度：从 threshold 到 threshold×4 之间线性映射 0→1
+                                    // 低于 12% 不动，避免轻触时面板抖动（册16 跟手 lerp 思路）
+                                    val lo = pullThresholdPx
+                                    val hi = pullThresholdPx * 4f
+                                    val raw = ((pullUp - lo) / (hi - lo)).coerceIn(0f, 1f)
+                                    pullFraction = if (raw < 0.12f) 0f else raw
+                                    // ② 越过阈值：中重一记，只响一次（thresholdArmed 复位）
+                                    if (pullFraction > 0.5f && thresholdArmed) {
+                                        thresholdArmed = false
+                                        hapticOf(android.view.HapticFeedbackConstants.CONFIRM)
+                                    } else if (pullFraction < 0.4f && !thresholdArmed) {
+                                        // 退回去再给一次「回弹」感，但换成轻档，避免同一种味道
+                                        thresholdArmed = true
+                                    }
+                                } else {
+                                    pullUp = (pullUp - delta).coerceAtLeast(0f)
+                                    val lo = pullThresholdPx
+                                    val hi = pullThresholdPx * 4f
+                                    val raw = ((pullUp - lo) / (hi - lo)).coerceIn(0f, 1f)
+                                    pullFraction = if (raw < 0.12f) 0f else raw
+                                }
+                            },
+                            onDragStarted = {
+                                handlePressed = true
+                                thresholdArmed = true
+                                // ① 摸到了：极轻一记
+                                hapticOf(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                            },
+                            onDragStopped = { velocity ->
+                                handlePressed = false
+                                // ★ 松手判定：位移过半 或 向上甩得够快，就开。
+                                //
+                                //   只看位移的话，快速轻扫（位移不到一半但速度很大）
+                                //   会被判成「没想开」，手感很闷。
+                                //   速度阈值 600px/s 是常见甩动判定的下沿。
+                                val flungUp = velocity < -600f
+                                val passedHalf = pullFraction > 0.5f
+                                if (flungUp || passedHalf) {
+                                    // 甩动开：重档，动作起点
+                                    if (flungUp) {
+                                        hapticOf(
+                                            android.view.HapticFeedbackConstants.GESTURE_START
+                                        )
+                                    }
+                                    sheetOpen = true
+                                }
+                                pullUp = 0f
+                                pullFraction = 0f
+                            },
+                        )
+                        .clickable(
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() },
+                        ) { sheetOpen = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .width(handleWidth)
+                            .height(3.dp)
+                            .clip(Capsule())
+                            .graphicsLayer {
+                                scaleX = handleScale
+                                scaleY = handleScale
+                            }
+                            // 拖动中加深：当前态用 Ink 系，不用强调色（强调色只给数据）
+                            .background(
+                                InkGray.copy(
+                                    alpha = 0.45f + 0.35f * pullFraction.coerceIn(0f, 1f)
+                                )
+                            )
+                    )
+                }
+            }
+        }
+    }
+
+    if (covered) {
+        // Non-clickable space in the parcel overlay must not activate a tile underneath.
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } })
+    }
+    // Quick action, shortcut, notification and account settings share the upstream overlay.
+    route.expressTab?.let { initial ->
+        com.schedule.rachelding.ui.common.EmilRoute(key = "express") {
+            com.aggapp.app.ui.theme.AggTheme {
+                com.aggapp.app.ui.AggScaffold(
+                    onExit = viewModel::closeExpress,
+                    initialTab = initial,
+                )
+            }
+        }
+    }
+
+    // ── 上滑功能面板
+    BottomSheetPanel(
+        visible = sheetOpen,
+        backdrop = backdrop,
+        // 跟手进度：面板在拖动阶段就跟着手指上浮，不是等松手才动
+        pullFraction = pullFraction,
+        onDismiss = {
+            sheetOpen = false
+            sheetEditing = false
+        },
+        items = sheetItems,
+        editing = sheetEditing,
+        onEnterEditing = { sheetEditing = true },
+        candidates = sheetCandidates,
+        selectedIds = sheetIds.toSet(),
+        onToggleTool = { id ->
+            // 只写工具栏自己的文件；首页「常用应用」不受影响（不是同步）
+            val next = com.schedule.rachelding.data.local.SheetToolsConfig.sanitize(
+                if (id in sheetIds) sheetIds - id else sheetIds + id,
+            )
+            sheetToolStore.save(next)
+            sheetIds = next
+        },
+        onDoneEditing = { sheetEditing = false },
+    )
+
+    state.calendarRequest?.let { date ->
+        com.schedule.rachelding.ui.profile.CampusCalendarDialog(viewModel, state.settings, date)
+    }
+}

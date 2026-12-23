@@ -1,0 +1,59 @@
+package com.schedule.rachelding.data.local
+
+import android.content.Context
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+
+/** The launcher and pull-up panel use the same allow-list but separate saved order. */
+@Serializable
+data class QuickAppsConfig(val ids: List<String> = DEFAULT_IDS) {
+    companion object {
+        const val MAX = 8
+        val DEFAULT_IDS = listOf(QuickAppId.TIMETABLE, QuickAppId.CALENDAR, QuickAppId.EXPRESS)
+        fun sanitize(ids: List<String>): List<String> =
+            ids.distinct().filter { it in QuickAppId.ALL }.take(MAX).ifEmpty { DEFAULT_IDS }
+    }
+}
+
+object QuickAppId {
+    const val TIMETABLE = "timetable"
+    const val CALENDAR = "campus_calendar"
+    const val EXPRESS = "express"
+    const val IDENTITY = "identity"
+    const val PROFILE = "profile"
+    private val labels = linkedMapOf(
+        TIMETABLE to "课程表", CALENDAR to "学校作息", EXPRESS to "快递",
+        IDENTITY to "身份码", PROFILE to "我的",
+    )
+    val ALL = labels.keys.toList()
+    fun label(id: String) = labels[id].orEmpty()
+}
+
+class QuickAppsStore(context: Context) {
+
+    private val file = File(context.applicationContext.filesDir, "quick_apps.json")
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    @Synchronized
+    fun load(): QuickAppsConfig {
+        if (!file.exists()) return QuickAppsConfig()
+        return runCatching {
+            QuickAppsConfig(QuickAppsConfig.sanitize(json.decodeFromString<QuickAppsConfig>(file.readText()).ids))
+        }.getOrElse { QuickAppsConfig() }
+    }
+
+    @Synchronized
+    fun save(ids: List<String>) {
+        runCatching {
+            val fixed = QuickAppsConfig(QuickAppsConfig.sanitize(ids))
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(json.encodeToString(fixed))
+            if (!tmp.renameTo(file)) {
+                file.writeText(json.encodeToString(fixed))
+                tmp.delete()
+            }
+        }
+    }
+}

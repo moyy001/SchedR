@@ -9,6 +9,8 @@
 
 **Android 8.0+**　·　**2.1.101 (258)**　·　Kotlin / Jetpack Compose　·　Flutter 内嵌模块
 
+**[下载 Android 安装包 · 38.8 MiB](https://github.com/moyy001/SchedR-Campus/releases/download/v2.1.101/SchedR-Campus-2.1.101.apk)**　·　[版本说明与校验文件](https://github.com/moyy001/SchedR-Campus/releases/tag/v2.1.101)
+
 [第一次使用](#第一次使用)　·　[课程与作息](docs/GUIDE.md)　·　[快递账号](#快递账号)　·　[常见问题](docs/GUIDE.md#常见问题)　·　[构建](BUILD.md)　·　[隐私](PRIVACY.md)　·　[来源与许可](#来源与许可)
 
 > [!IMPORTANT]
@@ -66,7 +68,8 @@
 
 ## 安装与开发
 
-- 本仓库提供源码。请按 [BUILD.md](BUILD.md) 构建，不要把 GitHub 的源码 ZIP 当作 APK 安装。
+- 手机安装请在 [Releases](https://github.com/moyy001/SchedR-Campus/releases/tag/v2.1.101) 下载 `SchedR-Campus-2.1.101.apk`。仓库为私有时，下载前需登录有访问权限的 GitHub 账号。
+- 需要自行编译时，请按 [BUILD.md](BUILD.md) 构建。GitHub 的源码 ZIP 不是安装包。
 - 公开版应用 ID 是 `com.schedule.rachelding.campus.share`，与个人测试版独立。首装不预填个人课表、快递订单和账号。覆盖升级需应用 ID 与签名一致。
 - 新装、迁移或提交反馈前，请阅读 [数据与权限](PRIVACY.md)。请勿在 Issue 或截图中展示身份码、手机号、运单、登录凭据或真实课表。
 

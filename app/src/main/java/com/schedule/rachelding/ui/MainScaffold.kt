@@ -185,6 +185,11 @@ fun MainScaffold(viewModel: MainViewModel) {
             Q.TIMETABLE -> { viewModel.jumpToday(); viewModel.setTab(0) }
             Q.CALENDAR -> viewModel.openCalendar()
             Q.EXPRESS -> viewModel.openExpress()
+            Q.LAUNDRY -> {
+                sheetEditing = false
+                sheetOpen = false
+                com.schedule.rachelding.ui.laundry.LaundryActivity.open(context)
+            }
             Q.IDENTITY -> viewModel.openExpress(0)
             Q.PROFILE -> viewModel.setTab(3)
             Q.SCAN -> {
@@ -202,6 +207,7 @@ fun MainScaffold(viewModel: MainViewModel) {
             Q.CALENDAR -> "查看作息与临时调整"
             Q.EXPRESS -> "身份码 · 包裹动态 · 取件码"
             Q.IDENTITY -> "出示快递身份码"
+            Q.LAUNDRY -> "宿舍楼洗衣机与烘干机空闲状态"
             Q.SCAN -> "扫描胖乖生活设备码"
             else -> "个人资料与设置"
         }

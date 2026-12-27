@@ -46,6 +46,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -912,38 +919,75 @@ private fun CourseCard(
                 )
             }
         }
-        // 底部浅色遮罩：教师 + 教室（居中）
+        // Preserve the course colour, with stronger contrast and larger, heavier details.
         if (!isPh && (course.teacher.isNotBlank() || course.place.isNotBlank())) {
+            val fit = CourseDetailFit.forCell(roomy, narrow, compact)
+            val ink = courseDetailInk(pal.body, IsDark)
+            val detail = LocalTextStyle.current.copy(
+                color = ink, fontSize = fit.preferred.sp, lineHeight = fit.leading.sp,
+                fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, textAlign = TextAlign.Center,
+            )
             Column(
                 Modifier
                     .fillMaxWidth()
                     .background(CardWhite.copy(alpha = if (IsDark) .30f else .38f))
-                    .padding(horizontal = CdsSpace.hairline, vertical = if (roomy) 5.dp else CdsSpace.hairline),
+                    .padding(horizontal = 1.dp, vertical = if (roomy) 3.dp else 1.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (course.teacher.isNotBlank()) {
-                    Text(
-                        course.teacher,
-                        fontSize = if (roomy && !narrow) 10.sp else 9.sp,
-                        lineHeight = if (roomy) 13.sp else 10.sp,
-                        color = pal.body,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
+                    BasicText(
+                        course.teacher, style = detail, autoSize = fit,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (course.place.isNotBlank()) {
-                    Text(
-                        course.place,
-                        fontSize = when { narrow -> 8.sp; roomy -> 10.sp; else -> 9.sp },
-                        lineHeight = when { narrow -> 9.sp; roomy -> 13.sp; else -> 11.sp },
-                        color = pal.body,
-                        maxLines = if (narrow) 3 else 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
+                    BasicText(
+                        course.place, style = detail, autoSize = fit,
+                        maxLines = if (narrow) 3 else 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
+    }
+}
+
+internal fun courseDetailInk(body: Color, dark: Boolean): Color =
+    (if (dark) Color.White.copy(alpha = .26f) else Color.Black.copy(alpha = .20f))
+        .compositeOver(body)
+
+/** Prefer one complete line (including room numbers), then wrap rather than shrink to tiny type. */
+internal enum class CourseDetailFit(
+    val preferred: Float, val minimum: Float, val leading: Int,
+) : TextAutoSize {
+    Regular(12f, 10f, 15),
+    Standard(11f, 10f, 14),
+    Narrow(10.5f, 9.5f, 13),
+    Compact(10f, 9.5f, 12);
+
+    companion object {
+        fun forCell(roomy: Boolean, narrow: Boolean, compact: Boolean) = when {
+            compact -> Compact
+            narrow -> Narrow
+            roomy -> Regular
+            else -> Standard
+        }
+    }
+
+    override fun TextAutoSizeLayoutScope.getFontSize(
+        constraints: Constraints, text: AnnotatedString,
+    ): TextUnit {
+        // Measure the actual font: Chinese room labels and ASCII digits have different advances.
+        var size = preferred
+        var wrapped: TextUnit? = null
+        while (size >= minimum) {
+            val layout = performLayout(constraints, text, size.sp)
+            val lines = layout.lineCount
+            if (lines > 0 && !layout.hasVisualOverflow && !layout.isLineEllipsized(lines - 1)) {
+                if (lines == 1) return size.sp
+                if (wrapped == null) wrapped = size.sp
+            }
+            size -= .5f
+        }
+        return wrapped ?: minimum.sp
     }
 }

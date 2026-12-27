@@ -7,6 +7,10 @@ import com.schedule.rachelding.data.model.*
 import com.schedule.rachelding.notify.ClassNotice
 import com.schedule.rachelding.ui.agenda.*
 import com.schedule.rachelding.ui.schedule.fittedRowHeight
+import com.schedule.rachelding.ui.schedule.CourseDetailFit
+import com.schedule.rachelding.ui.schedule.courseDetailInk
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.serialization.encodeToString
@@ -178,6 +182,30 @@ class CampusLifeTest {
         }
         with(Density(3.5f, 1.6f)) {
             assertEquals(96.dp, fittedRowHeight(6, 7, 900))
+        }
+    }
+
+    @Test fun courseDetailsHaveLegibleDefaultsAndBoundedSmallLayouts() {
+        val wide = CourseDetailFit.forCell(roomy = true, narrow = false, compact = false)
+        assertEquals(12f, wide.preferred, 0f)
+        assertEquals(10f, wide.minimum, 0f)
+        assertEquals(CourseDetailFit.Narrow, CourseDetailFit.forCell(true, true, false))
+        assertEquals(CourseDetailFit.Compact, CourseDetailFit.forCell(false, true, true))
+        for (size in CourseDetailFit.entries) {
+            assertTrue(size.minimum >= 9.5f && size.minimum <= size.preferred)
+            assertTrue(size.leading >= size.preferred + 2f)
+        }
+    }
+
+    @Test fun courseDetailsGainContrastInBothThemesAndKeepTheirHue() {
+        for (hue in 0 until 360 step 5) {
+            val pale = Color.hsl(hue.toFloat(), .62f, .25f)
+            val night = Color.hsl(hue.toFloat(), .58f, .78f)
+            val dayText = courseDetailInk(pale, dark = false)
+            val nightText = courseDetailInk(night, dark = true)
+            assertTrue(dayText.luminance() < pale.luminance())
+            assertTrue(nightText.luminance() > night.luminance())
+            assertTrue(dayText != Color.Black && nightText != Color.White)
         }
     }
 }

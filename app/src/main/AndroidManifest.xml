@@ -221,6 +221,11 @@
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Timetable" />
         <activity
+            android:name=".ui.laundry.LaundryActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Timetable" />
+        <activity
             android:name=".ui.life.LifeScanActivity"
             android:exported="false"
             android:launchMode="singleTop"

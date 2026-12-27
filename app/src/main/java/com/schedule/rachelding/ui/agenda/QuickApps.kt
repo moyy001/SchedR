@@ -321,6 +321,7 @@ private fun QuickAppCell(
 internal fun iconOf(id: String): ImageVector = when (id) {
     QuickAppId.CALENDAR -> CdsIcons.AccessTime
     QuickAppId.EXPRESS -> CdsIcons.Inventory2
+    QuickAppId.LAUNDRY -> CdsIcons.LocalLaundryService
     QuickAppId.SCAN -> CdsIcons.QrCodeScanner
     QuickAppId.IDENTITY -> Icons.Filled.QrCode2
     QuickAppId.PROFILE -> CdsIcons.Person

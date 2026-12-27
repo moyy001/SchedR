@@ -8,6 +8,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.schedule.rachelding.ui.laundry.LaundryActivity
+import com.schedule.rachelding.ui.profile.SettingsItem
+import com.schedule.rachelding.ui.profile.SettingsSection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
@@ -24,6 +28,7 @@ import com.schedule.rachelding.ui.theme.cds.*
  */
 @Composable
 internal fun LifeScreen(onScan: () -> Unit, onBack: (() -> Unit)? = null) {
+    val context = LocalContext.current
     SettingsPage("生活", onBack = onBack) {
         CdsCard(modifier = Modifier.fillMaxWidth(), padding = CdsLayout.cardPaddingLg) {
             Text(
@@ -48,6 +53,11 @@ internal fun LifeScreen(onScan: () -> Unit, onBack: (() -> Unit)? = null) {
                 size = CdsButtonSize.LG,
                 icon = CdsIcons.QrCodeScanner,
             )
+        }
+        SettingsSection {
+            SettingsItem("宿舍楼洗烘状态", CdsIcons.LocalLaundryService, "查看洗衣机、烘干机的空闲情况") {
+                LaundryActivity.open(context)
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = CdsSpace.xs),

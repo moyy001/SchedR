@@ -38,14 +38,16 @@
 | **先排好一周** | 从空课表开始，或导入可移除的示例。记录科目、教室、老师和周次，单双周的课程与钟点分别管理。 |
 | **临时调课** | 在日历里调整指定日期，连堂课按节次更新。桌面小组件、课前提醒和课中状态按需开启。 |
 | **下课去取件** | 在「快递 → 我的」登录对应平台。进入快递页自动发起更新，按待取件、在途、已完成查看。身份码与包裹复用同一平台有效登录。 |
+| **出门前查空机** | 从「首页 → 常用应用 → 洗烘状态」查看枣庄校内各楼的洗衣机、烘干机。可置顶常用楼栋、筛选空闲设备、查看预计结束时间，无需登录。 |
 | **宿舍楼下扫码** | 洗烘、饮水、淋浴、吹风使用一个入口，支持相机和相册识别。公开版只负责识别与引导，不会直接启动设备或扣费。 |
 | **按习惯调整** | 在「我的」切换系统、浅色或深色主题，单独控制液态玻璃。可以调整底栏顺序、隐藏入口、备份本地数据。 |
 
 <div align="center">
-<a href="site/assets/periods.webp"><img src="site/assets/periods.webp" width="23%" alt="作息：单双周与冬夏季"></a>
-<a href="site/assets/parcel.webp"><img src="site/assets/parcel.webp" width="23%" alt="快递：未绑定平台"></a>
-<a href="site/assets/life.webp"><img src="site/assets/life.webp" width="23%" alt="生活：统一扫码入口"></a>
-<a href="site/assets/theme.webp"><img src="site/assets/theme.webp" width="23%" alt="我的：外观与材质"></a>
+<a href="site/assets/periods.webp"><img src="site/assets/periods.webp" width="18%" alt="作息：单双周与冬夏季"></a>
+<a href="site/assets/parcel.webp"><img src="site/assets/parcel.webp" width="18%" alt="快递：未绑定平台"></a>
+<a href="site/assets/laundry.webp"><img src="site/assets/laundry.webp" width="18%" alt="洗烘状态：按楼栋看空闲、运行及异常设备"></a>
+<a href="site/assets/life.webp"><img src="site/assets/life.webp" width="18%" alt="生活：统一扫码入口"></a>
+<a href="site/assets/theme.webp"><img src="site/assets/theme.webp" width="18%" alt="我的：外观与材质"></a>
 
 <sub>Android 模拟器上的公开版实测画面 · 课表为内置示例，不包含个人数据 · 点击图片放大</sub>
 
@@ -64,6 +66,7 @@
 <!-- release-summary:start -->
 **当前开发版 · Unreleased**　[正式版本与发布日期](https://github.com/moyy001/SchedR/releases/latest)
 
+- 首页新增「洗烘状态」，出门前可按楼栋查找空闲的洗衣机和烘干机。
 - 课程支持从示例开始，常用服务放在同一底栏。统一主页与快递的胶囊、切页和按钮反馈。
 - 「我的」集中设置配色和材质。快递账号按平台管理，诊断及数据操作默认收起。
 - 固定流星启动图标，改进连堂节次刷新。SchedR 公开版使用独立应用 ID 与签名。

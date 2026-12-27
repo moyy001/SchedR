@@ -100,8 +100,8 @@
         <article class="parcel-card glass"><svg><use href="#box"/></svg><h3>从在途，到待取。</h3><p>打开快递自动同步。按取件点找包裹，同一平台的身份码复用有效登录。</p>
           <a href="#preview" data-select="parcel">查看快递页 <svg><use href="#next"/></svg></a>
         </article>
-        <article class="life-card glass"><svg><use href="#scan"/></svg><h3>一个扫码入口。</h3><p>洗烘、饮水、淋浴、吹风。先识别设备，再到对应服务确认费用和操作。</p>
-          <a href="#preview" data-select="life">查看生活页 <svg><use href="#next"/></svg></a>
+        <article class="life-card glass"><svg><use href="#scan"/></svg><h3>下楼前，先看空机。</h3><p>按宿舍楼查洗衣机和烘干机，看看还要等多久。到现场，再扫机身上的码。</p>
+          <a href="#preview" data-select="laundry">查看洗烘状态 <svg><use href="#next"/></svg></a>
         </article>
         <article class="bell-card glass"><svg><use href="#bell"/></svg><div><h3>提醒，留给需要的时刻。</h3><p>按作息选择起床与课前提醒。只想看下节课，也可以直接放到桌面小组件。</p></div><a href="https://github.com/moyy001/SchedR/blob/main/docs/GUIDE.md#提醒与后台">提醒设置 <svg><use href="#go"/></svg></a></article>
       </div>
@@ -116,10 +116,11 @@
             <button data-shot="./assets/periods.webp" data-key="periods">上课时间</button>
             <button data-shot="./assets/parcel.webp" data-key="parcel">快递管理</button>
             <button data-shot="./assets/life.webp" data-key="life">生活扫码</button>
+            <button data-shot="./assets/laundry.webp" data-key="laundry">洗烘状态</button>
             <button data-shot="./assets/theme.webp" data-key="theme">外观与材质</button>
             <button data-shot="./assets/night.webp" data-key="night">深色课表</button>
           </div>
-          <div class="caption" aria-live="polite"><small id="count">01 / 07</small><h3 id="frame-title">周课表</h3><p id="frame-copy">课程、节次和晚自习排在同一条时间轴上。</p></div>
+          <div class="caption" aria-live="polite"><small id="count">01 / 08</small><h3 id="frame-title">周课表</h3><p id="frame-copy">课程、节次和晚自习排在同一条时间轴上。</p></div>
           <div class="arrows"><button class="icon" data-step="-1" aria-label="上一张"><svg><use href="#next"/></svg></button><button class="icon" data-step="1" aria-label="下一张"><svg><use href="#next"/></svg></button></div>
           <small>Android 实测画面 · 课表使用内置示例课程</small>
         </div>
@@ -162,6 +163,7 @@
         <h3>常见问题</h3>
         <details><summary>旧校园版可以直接覆盖吗？</summary><p>SchedR 公开版使用新的应用 ID，可与旧公开版并存。先备份再导入，检查周次和课程，重新绑定快递平台。以后升级 SchedR 请使用原签名的正式 APK。</p></details>
         <details><summary>没有通知，先检查哪里？</summary><p>确认课程时间和提醒开关，再看系统通知分类。快递需要有效授权。先在「快递 → 我的 → 提醒诊断」测试通知，再排查后台限制。通知到达与系统是否显示实况是两件事。</p></details>
+        <details><summary>洗烘状态支持哪些楼栋？</summary><p>目前接入枣庄的校内点位，楼栋和数量由海乐生活返回。首页打开「洗烘状态」即可查询，不用登录。「上次更新」表示网络中断后保留的结果，请刷新确认。</p></details>
         <details><summary>扫码后会自动启动设备或扣费吗？</summary><p>不会。公开版用于识别设备，你仍需在对应服务里核对设备与资费。应用不预置个人设备或账号。</p></details>
         <details><summary>自己构建应用或部署网站，需要哪些文件？</summary><p>应用开发下载 Source 包，按<a href="https://github.com/moyy001/SchedR/blob/main/BUILD.md">构建说明</a>准备 Android 和 Flutter。网站部署下载 Deploy 包，解压后将静态文件放在同一目录。仓库维护者可按<a href="https://github.com/moyy001/SchedR/blob/main/docs/RELEASING.md">发布指南</a>使用 GitHub Pages。</p></details>
         <details><summary>在哪里报告问题？</summary><p>在 <a href="https://github.com/moyy001/SchedR/issues/new">GitHub Issues</a> 说明机型、Android 版本、应用版本和复现步骤。请遮住姓名、运单、条码及账号信息。</p></details>

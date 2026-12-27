@@ -69,7 +69,7 @@ Source 是标签对应的 Git 文件归档。Deploy 只含静态站点和必要�
 
 ## 网站
 
-**生产地址：** [moyy001.github.io/SchedR/](https://moyy001.github.io/SchedR/)。在仓库 Settings → Pages 选择 GitHub Actions。只上传 `_site/`，不上传项目根目录。站点不需要付费服务器、前端 Token、npm 或第三方 CDN。
+**生产地址：** [SchedR](https://moyy001.github.io/SchedR/)。在仓库 Settings → Pages 选择 GitHub Actions。只上传 `_site/`，不上传项目根目录。站点不需要付费服务器、前端 Token、npm 或第三方 CDN。
 
 - 修改 [site/](../site) 并提交到主分支，或在 Actions 手动运行 [GitHub Pages](../.github/workflows/pages.yml)。
 - 工作流在部署前读取正式 Releases，校验文件和相对链接，生成 `catalog.js` 与首屏直链。运行时从公开 API 交叉核对最新正式版；请求超时或限流回退部署快照。发布流程显式调用 Pages，不依赖令牌触发二次事件。

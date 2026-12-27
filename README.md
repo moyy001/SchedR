@@ -13,7 +13,7 @@
 <a href="parcly/LICENSE"><img alt="含 Parcly 的组合版本 GPL v3" src="https://img.shields.io/badge/bundle-GPL_v3-63539d"></a>
 <a href="LICENSE"><img alt="原有代码 MIT" src="https://img.shields.io/badge/upstream-MIT-52657c"></a>
 
-[**官方网站**](https://moyy001.github.io/SchedR/)　·　[**立即下载**](https://github.com/moyy001/SchedR/releases/latest)　·　[使用指南](docs/GUIDE.md)　·　[完整更新日志](CHANGELOG.md)　·　[反馈问题](https://github.com/moyy001/SchedR/issues)
+[**SchedR 官网**](https://moyy001.github.io/SchedR/)　·　[**立即下载**](https://github.com/moyy001/SchedR/releases/latest)　·　[使用指南](docs/GUIDE.md)　·　[完整更新日志](CHANGELOG.md)　·　[反馈问题](https://github.com/moyy001/SchedR/issues)
 
 </div>
 
@@ -64,13 +64,12 @@
 ## 更新速览
 
 <!-- release-summary:start -->
-**当前开发版 · Unreleased**　[正式版本与发布日期](https://github.com/moyy001/SchedR/releases/latest)
+**[v2.1.114](https://github.com/moyy001/SchedR/releases/tag/v2.1.114) · 2026-12-27**　[下载 Android 安装包](https://github.com/moyy001/SchedR/releases/download/v2.1.114/SchedR-v2.1.114-Android-arm64-v8a.apk)
 
-- 首页新增「洗烘状态」，出门前可按楼栋查找空闲的洗衣机和烘干机。
-- 课程支持从示例开始，常用服务放在同一底栏。统一主页与快递的胶囊、切页和按钮反馈。
-- 「我的」集中设置配色和材质。快递账号按平台管理，诊断及数据操作默认收起。
-- 固定流星启动图标，改进连堂节次刷新。SchedR 公开版使用独立应用 ID 与签名。
-
+- 主页、课程、快递、生活、我的统一圆角卡片与胶囊导航。按下、拖动选项和松手有连贯的反馈，课程和晚自习卡片保留圆角。
+- 新增「首页 → 常用应用 → 洗烘状态」，可查询枣庄校内各宿舍楼的洗衣机和烘干机。支持楼栋置顶、状态筛选、预计结束时间和前台自动刷新，无需登录。
+- 每次进入快递页发起订单和物流更新。列表区分待取件、在途与已完成，保留平台返回的最近订单信息。
+- 手动选定深色或浅色时，玻璃底栏跟随所选模式，不再受切页前一帧的亮度采样影响。跟随系统时保留自动明暗适配。
 <!-- release-summary:end -->
 
 [阅读完整记录](CHANGELOG.md) · 日志分开标明 GitHub 正式版本、仅本地的开发构建和无法确认的历史信息。

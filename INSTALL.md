@@ -15,7 +15,7 @@
 
 ## 第一次安装
 
-1. 从上方 Releases 或 [官网](https://moyy001.github.io/SchedR/#download) 下载 APK。核对设备支持的 CPU 架构和 Android 版本。
+1. 从上方 Releases 或 [SchedR 官网](https://moyy001.github.io/SchedR/#download) 下载 APK。核对设备支持的 CPU 架构和 Android 版本。
 2. 用系统文件管理器打开 APK。若系统要求授权，确认来源后仅为本次使用的安装来源授权。完成后可恢复原设置。
 3. 启动 **SchedR**，先确认学期与本周，再加课。首次安装无个人账号、订单和预填课表。只用课表无需登录快递账号。
 4. 需要通知、短信识别或扫码时再决定是否授权。更新不会自动改变系统通知的开关。

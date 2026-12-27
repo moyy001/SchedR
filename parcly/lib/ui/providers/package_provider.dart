@@ -1,3 +1,6 @@
+import 'dart:async';
+import '../../platform/storage/parcel_scope.dart';
+import '../../platform/connectors/recent_order_feed.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive/hive.dart';
@@ -45,7 +48,49 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
     PackageStatus.rejected: 6,
   };
 
-  PackageListNotifier() : super([]) {
+  final ScopeReader _readScope;
+  late ParcelScope _scope;
+  late final StreamSubscription<String> _subscription;
+  String? _key(Package p) => _scope.key(p.platform, p.id);
+
+  String? actionKey(Package p) => _key(p);
+  Package? resolveAction(String key) =>
+      state.where((p) => _key(p) == key).firstOrNull;
+
+  // On a new grant never expose the old grant's cards, even if an old
+  // network request or notification is still completing.
+  void refreshScope() {
+    final old = _scope;
+    _scope = _readScope();
+    final stale = state.where((p) => _key(p) != old.key(p.platform, p.id)).toList();
+    if (stale.isEmpty) return;
+    state = state.where((p) => !stale.contains(p)).toList();
+    for (final p in stale) {
+      final k = old.key(p.platform, p.id);
+      if (k != null) unawaited(NotificationAdapter().cancelNotification(k));
+    }
+  }
+
+  void _cancel(Package p) {
+    final key = _key(p);
+    if (key != null) unawaited(NotificationAdapter().cancelNotification(key));
+  }
+
+  void _forget(Package p) {
+    _cancel(p);
+    final key = _key(p);
+    if (key != null) _box?.delete(key);
+  }
+
+  @override
+  void dispose() {
+    _subscription.cancel();
+    super.dispose();
+  }
+
+  PackageListNotifier(this._readScope) : super([]) {
+    _scope = _readScope();
+    _subscription = PlatformAuthStore.changes.listen((_) => refreshScope());
     debugPrint('[PackageListNotifier] initializing...');
     DebugTrace.separator('PACKAGE PROVIDER INIT');
 
@@ -66,8 +111,13 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
     var needsHiveSync = false;
     if (_box!.isNotEmpty) {
       final loaded = <Package>[];
-      for (final hivePkg in _box!.values) {
+      for (final key in _box!.keys.toList()) {
         try {
+          // Pre-upgrade records had no owner. Keep their bytes for rollback,
+          // but revalidate via a fresh sync instead of guessing the account.
+          if (!_scope.manages(key)) continue;
+          final hivePkg = _box!.get(key);
+          if (hivePkg == null || !_scope.owns(hivePkg.platform, hivePkg.id, key)) continue;
           var pkg = hivePkg.toPackage();
           // 清理无意义的幽灵残留数据（如 description == 'OCR' 且无商品名、无取件码的无效卡片）
           if (pkg.description == 'OCR' && pkg.pickupCode.isEmpty && (pkg.goodsName == null || pkg.goodsName == 'OCR')) {
@@ -92,7 +142,8 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
           // P44：用户未手动点「已取」的 pickedUp，若时间轴/描述最新仍是运输中/派送/待取，
           // 启动时自愈回滚（不等同步；同步跳过闸门曾把误标锁死）。
           if (pkg.status == PackageStatus.pickedUp && pkg.pickedUpAt == null) {
-            final healed = _healMisfiledPickedUpFromLocalEvidence(pkg);
+            final healed = pkg.description == '平台已确认签收'
+                ? null : _healMisfiledPickedUpFromLocalEvidence(pkg);
             if (healed != null) {
               debugPrint('[PackageListNotifier] P44 Hive heal pickedUp → ${healed.status.label}: ${packageIdForLog(pkg.id)}');
               pkg = healed;
@@ -198,7 +249,44 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
     debugPrint('[PackageListNotifier] initialized. Total packages in state: ${state.length}');
   }
 
+  /// Reconcile only a positive, exact order-level observation. A station
+  /// arrival beats the marketplace's "signed" banner. Never infer withdrawal
+  /// from a missing page or blacklist the original order.
+  void reconcileTaobao(Map<String, OrderResolution> evidence) {
+    final next = <Package>[];
+    var changed = false;
+    for (final p in state) {
+      final verdict = p.id.startsWith('TB_') && p.platform == 'taobao'
+          ? evidence[p.id.substring(3)] : null;
+      if (verdict == null || p.pickedUpAt != null ||
+          p.status.isCompleted || p.status.isArrived ||
+          p.pickupCode.trim().isNotEmpty || p.arrivedAt != null) {
+        next.add(p);
+        continue;
+      }
+      changed = true;
+      if (verdict == OrderResolution.withdrawn) {
+        _forget(p);
+      } else {
+        final signed = p.copyWith(status: PackageStatus.pickedUp,
+            description: '平台已确认签收', archivedAt: DateTime.now());
+        _cancel(p);
+        _persistOne(signed);
+        next.add(signed);
+      }
+    }
+    if (changed) state = next;
+  }
+
+  Future<void> cancelArrivals() async {
+    for (final p in [...state]) {
+      final key = _key(p);
+      if (key != null) await NotificationAdapter().cancelNotification(key);
+    }
+  }
+
   void addPackage(Package package) {
+    if (_key(package) == null) return;
     if (PlatformAuthStore().isBlacklisted(package.id, trackingNumber: package.trackingNumber)) {
       debugPrint('[PackageListNotifier] Package ${packageIdForLog(package.id)} is in deleted blacklist, skipping');
       return;
@@ -339,7 +427,7 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
           if (i == existingIndex) updated else state[i],
       ];
       // 增量落盘：一次同步 addPackage N 次，不再每次全量写穿 + 全表扫描
-      if (updated.id != existing.id) _box?.delete(existing.id);
+      if (updated.id != existing.id) _forget(existing);
       _persistOne(updated);
 
       if (updated.status.isArrived && !updated.notifiedArrived) {
@@ -354,7 +442,7 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
               existing.status != PackageStatus.rejected);
       if (becameTerminal) {
         debugPrint('[PackageListNotifier] terminal status by sync (${updated.status.label}), cancelling notifications');
-        NotificationAdapter().cancelNotification(updated.id).catchError((_) {});
+        _cancel(updated);
       }
     } else {
       // ── Step 2b: Create ────────────────────────────────────
@@ -386,7 +474,7 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
 
     DebugTrace.separator('ADD PACKAGE COMPLETE');
   }
-  
+
   /// 京东 DOM 兜底生成的合成 id。
   ///
   /// 新版本统一用 `JD_x<12位十六进制>` 前缀标记来源，和真实十进制订单号无歧义；
@@ -426,8 +514,7 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
     if (removed.isEmpty) return;
     state = state.where((p) => !stale(p)).toList();
     for (final p in removed) {
-      _box?.delete(p.id);
-      NotificationAdapter().cancelNotification(p.id).catchError((_) {});
+      _forget(p);
     }
     debugPrint('[PackageListNotifier] Pruned ${removed.length} stale active JD card(s)');
   }
@@ -437,10 +524,12 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
   final Map<String, Future<void>> _pendingArrivals = {};
 
   void _queueArrival(Package package) {
+    final key = _key(package);
+    if (key == null) return;
     _pendingArrivals.putIfAbsent(
-      package.id,
-      () => _triggerArrivedNotification(package).whenComplete(() {
-        _pendingArrivals.remove(package.id);
+      key,
+      () => _triggerArrivedNotification(package, key).whenComplete(() {
+        _pendingArrivals.remove(key);
       }),
     );
   }
@@ -453,15 +542,25 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
   ///
   /// 只有通知与提醒都发送成功才落盘 `notifiedArrived`；失败保持 false，
   /// 下次同步会重试（通知 id 稳定，重复发送是同 id 替换而非堆叠）。
-  Future<void> _triggerArrivedNotification(Package package) async {
+  Future<void> _triggerArrivedNotification(Package package, String key) async {
+    bool valid() => mounted && _key(package) == key &&
+        state.any((p) => p.id == package.id && p.status.isArrived &&
+            !p.notifiedArrived && p.pickedUpAt == null);
     final notificationService = NotificationAdapter();
     if (!await notificationService.pickupNotificationsEnabled()) {
       debugPrint('[PackageListNotifier] notifications disabled, keep retryable');
       return;
     }
     try {
-      await notificationService.showArrivedNotification(package);
-      await notificationService.scheduleReminderNotification(package);
+      if (!valid()) return;
+      // Keep OS notification ids distinct too, including across logout/login.
+      final scoped = package.copyWith(id: key);
+      await notificationService.showArrivedNotification(scoped, active: valid);
+      if (valid()) await notificationService.scheduleReminderNotification(scoped, active: valid);
+      if (!valid()) {
+        await notificationService.cancelNotification(key);
+        return;
+      }
     } catch (e) {
       debugPrint('[PackageListNotifier] arrived notification failed: $e');
       return;
@@ -491,12 +590,13 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
     final box = _box;
     if (box == null) return;
     try {
-      box.put(package.id, HivePackage.fromPackage(package));
+      final key = _key(package);
+      if (key != null) box.put(key, HivePackage.fromPackage(package));
     } catch (e) {
       debugPrint('[PackageListNotifier] persist one failed: $e');
     }
   }
-  
+
   /// 查找已存在的相同包裹
   ///
   /// 判定为同一包裹的依据（按可靠性排序）：
@@ -511,7 +611,9 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
     final incomingTracking = package.trackingNumber.trim();
 
     // 1) 包裹 ID 精确匹配（平台订单号派生的稳定标识，最可靠）
-    final idIdx = state.indexWhere((p) => p.id == package.id);
+    bool sameOwner(Package p) =>
+        ParcelScope.owner(p.platform) == ParcelScope.owner(package.platform);
+    final idIdx = state.indexWhere((p) => sameOwner(p) && p.id == package.id);
     if (idIdx != -1) {
       debugPrint('[PackageListNotifier] → HIT: index=$idIdx (id match)');
       return idIdx;
@@ -521,7 +623,7 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
     if (incomingTracking.isNotEmpty) {
       // 打码单号相同不代表同一包裹：两个不同的淘宝订单不合并
       final idx = state.indexWhere((p) =>
-          p.trackingNumber.trim() == incomingTracking &&
+          sameOwner(p) && p.trackingNumber.trim() == incomingTracking &&
           !(isMaskedTrackingNumber(incomingTracking) && isDistinctTaobaoOrder(p, package)));
       if (idx != -1) {
           debugPrint('[PackageListNotifier] → HIT: index=$idx (tracking match)');
@@ -530,10 +632,11 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
     }
 
     // 2b) 打码单号 ↔ 完整单号（淘宝详情页打码、菜鸟完整）：同快递公司、露出位数达标、恰好命中一个
-    final maskedIdx = findUniqueMaskedMatch(state, package);
+    final candidates = state.where(sameOwner).toList();
+    final maskedIdx = findUniqueMaskedMatch(candidates, package);
     if (maskedIdx != -1) {
       debugPrint('[PackageListNotifier] → HIT: index=$maskedIdx (masked tracking match)');
-      return maskedIdx;
+      return state.indexOf(candidates[maskedIdx]);
     }
 
     // 3) 取件码 + 平台一致（仅当取件码非空时才作为身份）
@@ -598,7 +701,7 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
       s == PackageStatus.pendingShipment ||
       s == PackageStatus.transit ||
       s == PackageStatus.delivering;
-  
+
   UrgencyLevel _higherUrgency(UrgencyLevel a, UrgencyLevel b) {
     return a.score >= b.score ? a : b;
   }
@@ -700,9 +803,10 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
         result.add(p);
         continue;
       }
-      final idx = indexByTracking[tn];
+      final trackingKey = '${ParcelScope.owner(p.platform)}:$tn';
+      final idx = indexByTracking[trackingKey];
       if (idx == null) {
-        indexByTracking[tn] = result.length;
+        indexByTracking[trackingKey] = result.length;
         result.add(p);
       } else if (isMaskedTrackingNumber(tn) &&
           (isDistinctTaobaoOrder(result[idx], p) ||
@@ -841,8 +945,7 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
   }
 
   void markPickedUp(String id) {
-    // 取消该包裹的通知
-    NotificationAdapter().cancelNotification(id).catchError((_) {});
+    for (final p in state.where((p) => p.id == id)) { _cancel(p); }
 
     Package? updated;
     final now = DateTime.now();
@@ -909,7 +1012,7 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
   /// 清空所有包裹数据并同步取消本地通知
   Future<void> clearAll() async {
     for (final p in state) {
-      NotificationAdapter().cancelNotification(p.id).catchError((_) {});
+      _cancel(p);
     }
     state = [];
     final box = _box;
@@ -938,27 +1041,28 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
         PlatformAuthStore().addToBlacklist(id);
       }
     }
-    NotificationAdapter().cancelNotification(id).catchError((_) {});
+    if (existing != null) _cancel(existing);
     state = state.where((p) => p.id != id).toList();
     final box = _box;
     if (box != null) {
       try {
-        box.delete(id);
+        final key = existing == null ? null : _key(existing);
+        if (key != null) box.delete(key);
       } catch (e) {
         debugPrint('[PackageListNotifier] delete one failed: $e');
       }
     }
   }
-  
+
   /// Local history cleanup is not a permanent per-order blacklist.
   Future<void> clearCompleted() async {
     final done = state.where((p) => p.status.isCompleted).toList();
     if (done.isEmpty) return;
     state = state.where((p) => !p.status.isCompleted).toList();
     for (final p in done) {
-      NotificationAdapter().cancelNotification(p.id).catchError((_) {});
+      _cancel(p);
     }
-    await _box?.deleteAll(done.map((p) => p.id));
+    await _box?.deleteAll(done.map(_key).whereType<String>());
   }
 
   void _sync() {
@@ -968,13 +1072,15 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
     // Write-through: put all current packages
     final stateIds = <String>{};
     for (final p in state) {
-      stateIds.add(p.id);
-      box.put(p.id, HivePackage.fromPackage(p));
+      final key = _key(p);
+      if (key == null) continue;
+      stateIds.add(key);
+      box.put(key, HivePackage.fromPackage(p));
     }
 
     // Remove packages no longer in state
     for (final key in box.keys.toList()) {
-      if (!stateIds.contains(key)) {
+      if (_scope.manages(key) && !stateIds.contains(key)) {
         box.delete(key);
       }
     }
@@ -983,7 +1089,7 @@ class PackageListNotifier extends StateNotifier<List<Package>> {
 
 final packageListProvider =
     StateNotifierProvider<PackageListNotifier, List<Package>>((ref) {
-  return PackageListNotifier();
+  return PackageListNotifier(ref.read(scopeReaderProvider));
 });
 
 final completedPackagesProvider = Provider<List<Package>>((ref) {

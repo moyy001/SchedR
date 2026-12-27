@@ -1,11 +1,17 @@
 package com.schedule.rachelding.ui.agenda
 
+import com.schedule.rachelding.ui.theme.cds.LifeTextButton
+
+
+import com.schedule.rachelding.ui.theme.LifeActionIcon
+import androidx.compose.material.icons.filled.QrCode2
+import com.schedule.rachelding.ui.theme.LifeLook
+import com.schedule.rachelding.ui.theme.LifeSectionLabel
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.background
 import com.schedule.rachelding.ui.theme.cds.CdsIcons
-import com.schedule.rachelding.ui.theme.cds.CdsRadius
 import com.schedule.rachelding.ui.theme.cds.CdsType
 import com.schedule.rachelding.ui.theme.cds.CdsSpace
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,11 +26,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,11 +53,9 @@ import com.schedule.rachelding.ui.common.emilEnter
 import com.schedule.rachelding.ui.common.emilTap
 import com.schedule.rachelding.ui.common.rememberEmilEnter
 import com.schedule.rachelding.ui.theme.BrandGreen
-import com.schedule.rachelding.ui.theme.BrandGreenSoft
 import com.schedule.rachelding.ui.theme.CardWhite
 import com.schedule.rachelding.ui.theme.InkDark
 import com.schedule.rachelding.ui.theme.InkGray
-import com.schedule.rachelding.ui.theme.InkMid
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 
@@ -77,17 +78,17 @@ internal fun QuickAppsSection(
 ) {
     val labelOf: (String) -> String = QuickAppId::label
     // Keep edits local until Done; revisiting Home reads the in-memory order, not disk.
-    var ids by remember(savedIds) { mutableStateOf(savedIds) }
+    var ids by remember(savedIds) { mutableStateOf(QuickAppsConfig.sanitize(savedIds)) }
     var editing by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = CdsSpace.hairline, vertical = CdsSpace.hairline),
+            Modifier.fillMaxWidth().padding(end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("常用应用", fontSize = CdsType.body, fontWeight = FontWeight.Bold, color = InkDark)
+            LifeSectionLabel("常用应用")
             Spacer(Modifier.weight(1f))
-            TextButton(
+            LifeTextButton(
                 onClick = {
                     if (editing) {
                         // 退出编辑态才落盘：拖动过程中反复写文件没意义
@@ -115,8 +116,7 @@ internal fun QuickAppsSection(
             )
             // 已选排在前面，顺序就是实际显示顺序；未选的跟在后面，只能点不能拖
             QuickAppsEditGrid(
-                order = ids + QuickAppId.ALL
-                    .filter { it !in ids.toSet() },
+                order = ids + QuickAppsConfig.AVAILABLE_IDS.filterNot { it in ids },
                 selected = ids.toSet(),
                 selectedCount = ids.size,
                 labelOf = labelOf,
@@ -146,7 +146,9 @@ private fun QuickAppsGrid(
     onTap: (String) -> Unit,
 ) {
     val rows = ids.chunked(4)
-    Column(verticalArrangement = Arrangement.spacedBy(CdsSpace.md)) {
+    Column(Modifier.fillMaxWidth().clip(LifeLook.panel).background(CardWhite)
+        .padding(horizontal = 8.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(CdsSpace.md)) {
         for ((rowIdx, row) in rows.withIndex()) {
             Row(Modifier.fillMaxWidth()) {
                 for ((col, id) in row.withIndex()) {
@@ -166,8 +168,7 @@ private fun QuickAppsGrid(
                         )
                     }
                 }
-                // 末行不足四个时用等宽空位撑住，避免图标被拉宽
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                if (rows.size > 1) repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -262,7 +263,6 @@ private fun QuickAppCell(
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(CdsRadius.xxl)
     // 错峰序号只在「进出编辑态」时定一次，拖动重排时不再重放入场
     val staggerOrder = remember(animationKey, id) { index }
     val enter = if (editing) rememberEmilEnter(staggerOrder, animationKey) else 1f
@@ -282,25 +282,8 @@ private fun QuickAppCell(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(shape)
-                    .background(if (dim) CardWhite else BrandGreenSoft)
-                    .border(
-                        0.5.dp,
-                        com.schedule.rachelding.ui.theme.cds.CdsBorder.hairline,
-                        shape,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = iconOf(id),
-                    contentDescription = labelOf(id),
-                    tint = if (dim) InkGray else BrandGreen,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+            LifeActionIcon(iconOf(id), size = 38.dp,
+                modifier = Modifier.alpha(if (dim) .36f else 1f))
             if (editing && !dim) {
                 // 次序角标：行高压到字高，数字才落得正圆中心
                 Box(
@@ -322,12 +305,12 @@ private fun QuickAppCell(
                 }
             }
         }
-        Spacer(Modifier.height(CdsSpace.xs))
+        Spacer(Modifier.height(7.dp))
         Text(
             labelOf(id),
-            fontSize = CdsType.caption,
-            lineHeight = 14.sp,
-            color = if (dim) InkGray else InkMid,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            color = if (dim) InkGray else InkDark,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -338,7 +321,8 @@ private fun QuickAppCell(
 internal fun iconOf(id: String): ImageVector = when (id) {
     QuickAppId.CALENDAR -> CdsIcons.AccessTime
     QuickAppId.EXPRESS -> CdsIcons.Inventory2
-    QuickAppId.IDENTITY -> CdsIcons.AccountCircle
+    QuickAppId.SCAN -> CdsIcons.QrCodeScanner
+    QuickAppId.IDENTITY -> Icons.Filled.QrCode2
     QuickAppId.PROFILE -> CdsIcons.Person
     else -> CdsIcons.CalendarMonth
 }

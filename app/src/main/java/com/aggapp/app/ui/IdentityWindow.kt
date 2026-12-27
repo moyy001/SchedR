@@ -1,6 +1,7 @@
 package com.aggapp.app.ui
 
-import com.aggapp.core.model.CodeType
+import com.aggapp.core.model.identityFormat
+import com.aggapp.core.model.acceptsIdentity
 import com.aggapp.core.model.IdentityCode
 import com.aggapp.core.model.Platform
 
@@ -15,6 +16,13 @@ internal fun ParcelState.identityBindings(): Map<Platform, Long> {
 }
 
 internal data class CodeRequest(val platform: Platform, val binding: Long, val serial: Long)
+
+/** Only an unavailable transport merits one automatic retry. A new account,
+ * a challenge, activation or a rejected/invalid code requires a new decision. */
+internal fun mayRetryIdentity(
+    status: String?, attempted: Boolean, visible: Boolean, sameBinding: Boolean,
+): Boolean = !attempted && visible && sameBinding && (status == null || status == "failure")
+
 
 /** Main-thread gate: at most one request per platform, invalidated on leaving
  * the screen, signing out, or changing the parcel account. */
@@ -40,7 +48,8 @@ internal class IdentityWindow {
 
 internal fun readIdentityCode(platform: Platform, reply: Map<*, *>?, now: Long): IdentityCode? {
     if (reply?.get("state") != "ok" || platform !in parcelPlatforms) return null
-    val content = (reply["value"] as? String)?.takeIf { it.isNotBlank() && it.length <= 128 } ?: return null
+    val type = platform.identityFormat() ?: return null
+    val content = (reply["value"] as? String)?.takeIf { type.acceptsIdentity(it) } ?: return null
     val until = (reply["until"] as? Number)?.toLong()?.takeIf { it > now } ?: return null
-    return IdentityCode(platform, CodeType.BARCODE, content, until)
+    return IdentityCode(platform, type, content, until)
 }

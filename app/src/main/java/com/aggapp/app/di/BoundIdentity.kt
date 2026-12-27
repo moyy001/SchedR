@@ -1,7 +1,8 @@
 package com.aggapp.app.di
 
 import android.content.Context
-import com.aggapp.core.model.CodeType
+import com.aggapp.core.model.identityFormat
+import com.aggapp.core.model.acceptsIdentity
 import com.aggapp.core.model.Platform
 import com.aggapp.core.model.PlatformError
 import com.aggapp.platform.api.CapturedRequest
@@ -62,7 +63,7 @@ internal fun installBoundIdentity(engine: FlutterEngine, app: Context) {
 }
 
 /** Reuse the adapter's normal conversion of the user's platform session.
- * Never invoke a second login/checkAlive, or fall back to an older barcode. */
+ * Never invoke a second login/checkAlive, or fall back to an older code. */
 internal suspend fun issueBoundCode(
     adapter: PlatformAdapter,
     fields: Map<String, String>,
@@ -70,14 +71,14 @@ internal suspend fun issueBoundCode(
 ): Map<String, Any> {
     val unavailable = mapOf("state" to "failure")
     val verify = mapOf("state" to "verify")
-    if (adapter.platform !in setOf(Platform.TAOBAO, Platform.JD, Platform.PDD)) return unavailable
+    val expectedFormat = adapter.platform.identityFormat() ?: return unavailable
     return try {
         val auth = adapter.detectLoginSuccess(CapturedRequest("", "GET", emptyMap()), fields)
             ?: return verify
         if (auth.platform != adapter.platform) return verify
         val code = adapter.fetchIdentityCode(auth)
-        if (code.platform != adapter.platform || code.type != CodeType.BARCODE ||
-            code.content.isBlank() || code.content.length > 128) return unavailable
+        if (code.platform != adapter.platform || code.type != expectedFormat ||
+            !expectedFormat.acceptsIdentity(code.content)) return unavailable
         val time = now()
         // If the platform omits an expiry, display only briefly, never persist.
         val until = code.expireAt ?: (time + 60_000L)

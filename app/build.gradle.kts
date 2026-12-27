@@ -26,6 +26,10 @@ val prepareParcly by tasks.registering(Exec::class) {
 
 tasks.named("preBuild").configure { dependsOn(prepareParcly) }
 
+// The private host is an intermediate. The full, signed local APK is produced
+// by tools/life/build.py with the exact user-supplied module as a build input.
+// This variant never adds an installer or a downloadable code path.
+val personalLife = providers.gradleProperty("campusLifeModule").orNull == "true"
 android {
     sourceSets["main"].apply {
         assets.srcDir(parcelOutput.resolve("assets"))
@@ -38,7 +42,7 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "com.schedule.rachelding.campus.share"
+        applicationId = "com.schedule.rachelding.campus.pro"
         minSdk = 26
         targetSdk = 36
         // 版本号来自 gradle.properties，别写死在这里，否则每改一次版本
@@ -46,13 +50,16 @@ android {
         versionCode = (project.findProperty("appVersionCode") as String?)?.toInt() ?: 1
         versionName = (project.findProperty("appVersionName") as String?) ?: "1.0"
         buildConfigField("boolean", "UPDATE_MANIFEST_ENABLED", "false")
+        buildConfigField("boolean", "LIFE_LINKED", "false")
 
         ndk {
-            // debug 保留 x86_64 以便跑模拟器；release 只发 arm64-v8a 真机包。
+            // 常规调试保留 x86_64。个人集成预览包与发行包默认只发 arm64-v8a。
             // （不能和 splits.abi 同时配置，AGP 会直接报冲突，所以这里按 task 名动态选。）
-            val isRelease = gradle.startParameter.taskNames.any { it.contains("Release") }
+            val phoneBuild = gradle.startParameter.taskNames.any {
+                it.contains("Release") || (personalLife && it.contains("Preview"))
+            }
             abiFilters.addAll(
-                if (isRelease && !providers.gradleProperty("campusUniversal").isPresent) listOf("arm64-v8a")
+                if (phoneBuild && providers.gradleProperty("campusUniversal").orNull != "true") listOf("arm64-v8a")
                 else listOf("arm64-v8a", "x86_64")
             )
         }
@@ -97,16 +104,26 @@ android {
         // Install over a debug build signed on this machine to compare the same timetable.
         create("preview") {
             initWith(getByName("release"))
-            signingConfig = signingConfigs.getByName("debug")
+            if (personalLife) buildConfigField("boolean", "LIFE_LINKED", "true")
+            signingConfig = if (personalLife) null else signingConfigs.getByName("debug")
             isDebuggable = false
             matchingFallbacks += listOf("release")
         }
     }
 
-    // 注：ABI 分包（splits.abi）与 defaultConfig.ndk.abiFilters 互斥，不能并存。
-    // 这里走更直接的"按 buildType 选 ABI"路线：debug 双 ABI，release 只 arm64-v8a。
-    // 如果日后需要给模拟器出 release，把上面 defaultConfig.ndk 改成 isRelease 时仍含两个 ABI，
-    // 并解除这行注释启用 splits + androidComponents 的 versionCode 偏移。
+    if (personalLife) {
+        // Match the manifest to the JNI payload. Compact APKs extract libraries on
+        // install. Direct-load APKs keep one aligned copy, trading download for disk.
+        packaging.jniLibs.useLegacyPackaging =
+            providers.gradleProperty("campusDirectLoad").orNull != "true"
+        sourceSets.getByName("preview").apply {
+            manifest.srcFile("src/life/AndroidManifest.xml")
+            java.srcDir("src/life/java")
+            res.srcDir("src/life/res")
+        }
+        // The linked Android library retains its compiled resource package 0x7f.
+        androidResources.additionalParameters.addAll(listOf("--package-id", "0x80"))
+    }
 
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
@@ -164,6 +181,9 @@ dependencies {
 
     // 液态玻璃：SDF 折射 + 色散 + 高光（参考 QWEA0/Liquid-Glass-Android，其 Compose 版为 Kyant0/backdrop）
     implementation(libs.backdrop)
+    // 仅用于宿主的主导航及快递子导航，生活模块仍由原组件自行绘制。
+    implementation("io.github.feice11:mochi-compose:0.7.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-collections-immutable:0.5.2")
     implementation(libs.kyant.shapes)
 
     // 网络与序列化
@@ -192,7 +212,7 @@ androidComponents {
             val impl = output as? com.android.build.api.variant.impl.VariantOutputImpl
             val version = baseVersion ?: output.versionName.get() ?: "0"
             impl?.outputFileName?.set(
-                "SchedR-Campus-$version-${variant.buildType}.apk"
+                "SchedR-Pro-v$version-${variant.buildType}.apk"
             )
         }
     }

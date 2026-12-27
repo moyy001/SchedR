@@ -343,17 +343,29 @@ class TaobaoTraceParser {
 
   static bool _isWs(int c) => c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D;
 
-  /// 订单列表里的订单是否值得请求物流详情：`statusInfo.operations` 里有「查看物流」。
-  /// 饿了么等 bizType 5000 订单没有这个按钮，请求详情只会返回 JUMP_302。
+  /// Inspect the platform's action fields only (never the goods or seller text).
   static bool orderHasLogistics(Map<dynamic, dynamic> mainOrder) {
-    final statusInfo = mainOrder['statusInfo'];
-    if (statusInfo is! Map) return false;
-    final ops = statusInfo['operations'];
-    if (ops is! List) return false;
-    for (final op in ops) {
-      if (op is! Map) continue;
-      if (_str(op['text']).contains('查看物流') || _str(op['id']) == 'viewLogistic') return true;
+    bool hasAction(dynamic ops) {
+      if (ops is! List) return false;
+      for (final op in ops.whereType<Map>()) {
+        if (op['disabled'] == true || op['enabled'] == false || op['visible'] == false) continue;
+        final id = _str(op['id']).toLowerCase();
+        final label = _str(op['text'] ?? op['title']).trim();
+        if (const {'viewlogistic', 'viewlogistics'}.contains(id) ||
+            label.startsWith('查看物流') ||
+            const {'物流详情', '查看快递', '跟踪物流'}.contains(label)) {
+          return true;
+        }
+      }
+      return false;
     }
-    return false;
+    bool hasRowAction(Map row) {
+      final status = row['statusInfo'];
+      return hasAction(row['operations']) ||
+          (status is Map && hasAction(status['operations']));
+    }
+    if (hasRowAction(mainOrder)) return true;
+    final sub = mainOrder['subOrders'];
+    return sub is List && sub.whereType<Map>().any(hasRowAction);
   }
 }

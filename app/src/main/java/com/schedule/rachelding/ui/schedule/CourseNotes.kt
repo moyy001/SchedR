@@ -1,5 +1,7 @@
 package com.schedule.rachelding.ui.schedule
 
+import com.schedule.rachelding.ui.common.lifeTouch
+
 import android.graphics.BitmapFactory
 import com.schedule.rachelding.ui.theme.cds.CdsIcons
 import com.schedule.rachelding.ui.theme.cds.CdsPalette
@@ -168,7 +170,7 @@ fun CourseNotesSection(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(BrandGreen)
-                    .liquidPress(pressedScale = 0.94f, onClick = onAdd)
+                    .liquidPress(onClick = onAdd)
                     .padding(horizontal = CdsSpace.md, vertical = CdsSpace.xs),
             )
         }
@@ -206,7 +208,7 @@ private fun NoteRow(note: CourseNote, onOpen: () -> Unit, onToggleDone: () -> Un
             .fillMaxWidth()
             .clip(RoundedCornerShape(CdsRadius.xl))
             .background(Color.White.copy(alpha = 0.85f))
-            .liquidPress(pressedScale = 0.985f, onClick = onOpen)
+            .liquidPress(onClick = onOpen)
             .padding(start = CdsSpace.sm, end = CdsSpace.sm, top = CdsSpace.sm, bottom = CdsSpace.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -215,7 +217,7 @@ private fun NoteRow(note: CourseNote, onOpen: () -> Unit, onToggleDone: () -> Un
             Modifier
                 .size(28.dp)
                 .clip(CircleShape)
-                .liquidPress(pressedScale = 0.88f, onClick = onToggleDone),
+                .liquidPress(onClick = onToggleDone),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -347,7 +349,7 @@ fun NoteEditorSheet(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .liquidPress(pressedScale = 0.9f) { onDelete(existing.id) }
+                            .liquidPress() { onDelete(existing.id) }
                             .padding(CdsSpace.sm),
                     )
                 }
@@ -369,7 +371,7 @@ fun NoteEditorSheet(
                             .weight(1f)
                             .clip(RoundedCornerShape(CdsRadius.xl))
                             .background(if (selected) BrandGreen else GlassControlColor)
-                            .clickable { kind = item }
+                            .lifeTouch().clickable { kind = item }
                             .padding(vertical = CdsSpace.sm),
                     )
                 }
@@ -418,7 +420,7 @@ fun NoteEditorSheet(
                                 .size(18.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.55f))
-                                .clickable { images.remove(path) },
+                                .lifeTouch().clickable { images.remove(path) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(CdsIcons.Close, "移除图片", Modifier.size(11.dp), tint = Color.White)
@@ -432,7 +434,7 @@ fun NoteEditorSheet(
                             .clip(RoundedCornerShape(CdsRadius.panel))
                             .background(GlassControlColor)
                             .border(1.dp, GlassEdge, RoundedCornerShape(CdsRadius.panel))
-                            .clickable {
+                            .lifeTouch().clickable {
                                 picker.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
@@ -461,7 +463,7 @@ fun NoteEditorSheet(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(CdsRadius.xl))
                     .background(if (canSave) InkDark else GlassControlColor)
-                    .clickable(enabled = canSave && !saving) {
+                    .lifeTouch(canSave && !saving).clickable(enabled = canSave && !saving) {
                         saving = true
                         onSave(
                             CourseNote(

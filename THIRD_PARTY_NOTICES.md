@@ -2,6 +2,11 @@
 
 原有 SchedR 代码保留 [MIT](LICENSE) 及上游署名。内嵌的包裹模块及含它的组合版本按 [GPL v3](parcly/LICENSE) 提供。各组件保留原许可。
 
+### 仅限本地的轻乖集成版
+
+- 轻乖 0.1.5 是用户提供的独立二进制输入，未随源码分发。集成工具与校验摘要见 [tools/life](tools/life/README.md)。轻乖及其依赖的权利归相应权利人；此处不主张再发布权限，也不将该二进制作为校园版源码的一部分授权。
+- 本地链接过程用到 Android SDK、AAPT2 Proto、Google smali-dexlib2、Protobuf 和 Guava 等。相机与条码依赖的两种 ABI 来自 CameraX camera-core 1.4.1 和 ML Kit barcode-scanning 17.3.0。坐标与校验摘要见 [build.py](tools/life/build.py)；运行时组件保留随附声明。
+
 本机主要依赖：
 - AndroidX / Jetpack Compose / DataStore / WorkManager：Apache-2.0
 - Kotlin / kotlinx.serialization：Apache-2.0
@@ -48,6 +53,38 @@ Apache License 2.0.
 MIT License
 
 Copyright (c) 2026 LinYu Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## 扫一扫 · 设备码兼容参考
+
+校园版沿用本机 CDS 界面，使用 Android Camera2 与 ZXing Core 3.5.3（Apache-2.0）本地识别。
+参考字段及交互，未引入第三方登录、下单、设备控制或代理服务：
+- yin-hush / ShowerLite（设备链接中的 goodsId、skuId 与兼容字段）
+  https://github.com/yin-hush/ShowerLite/blob/c596924bce92409188510fc699e624a21c7d6f3f/app/src/main/java/com/yinhush/showerlite/PangGuaiApi.java
+- Foxley-0 / YiShuiTong（胖乖 SN、NQT、域名校验与本机扫码思路，MIT）
+  https://github.com/Foxley-0/YiShuiTong/blob/9c72275e4313dd6b2e1931f43bde658d2d081421/minimal/app/src/main/java/com/life798/mini/scan/QrParser.kt
+- ZXing：https://github.com/zxing/zxing
+
+MIT License
+
+Copyright (c) 2026 nocookies111
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

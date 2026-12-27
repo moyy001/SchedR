@@ -2,11 +2,11 @@ package com.schedule.rachelding.ui
 
 import com.schedule.rachelding.data.local.TabId
 
-/** Immutable navigation state, separate from academic data. 2 is an overlay shortcut. */
+/** Immutable navigation state, separate from academic data. Parcel and Life open on top; neither is an initial page. */
 data class CampusNavigation(val selectedTab: Int = 1, val expressTab: Int? = null) {
     fun select(id: Int): CampusNavigation = when (id) {
         2 -> openExpress()
-        0, 1, 3 -> copy(selectedTab = id, expressTab = null)
+        in TabId.ALL.indices -> copy(selectedTab = id, expressTab = null)
         else -> this
     }
 
@@ -15,6 +15,6 @@ data class CampusNavigation(val selectedTab: Int = 1, val expressTab: Int? = nul
     companion object {
         fun home(visible: List<String>): Int = visible.asSequence()
             .map { TabId.ALL.indexOf(it) }
-            .firstOrNull { it >= 0 && it != 2 } ?: 1
+            .firstOrNull { it >= 0 && TabId.ALL[it] !in listOf(TabId.EXPRESS, TabId.LIFE) } ?: 1
     }
 }

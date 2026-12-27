@@ -28,9 +28,9 @@ internal object ParclyEngine {
     private var engine: FlutterEngine? = null
     private var channel: MethodChannel? = null
     private var starting = false
-    private var foreground = false
-    private var pendingSync = false
-    private var lastSync = 0L
+    private val visibleHosts = VisibleHosts<android.app.Activity>()
+    private val foreground: Boolean get() = visibleHosts.any
+    private val orders = OrdersOnOpen()
     private var page: WeakReference<ParclyWebActivity>? = null
     private val mutable = MutableStateFlow(ParcelState())
     val state = mutable.asStateFlow()
@@ -50,10 +50,8 @@ internal object ParclyEngine {
         if (state.value.ready) {
             if (!fromUi) return
             request("read", quiet = true)
-            sync()
             return
         }
-        if (fromUi) pendingSync = true
         if (starting) return
         starting = true
         mutable.value = ParcelState()
@@ -89,25 +87,21 @@ internal object ParclyEngine {
                     if (raw != null) {
                         val first = !state.value.ready
                         val previous = state.value
-                    mutable.value = parseParcelState(raw)
-                    if (first || previous.bindings != state.value.bindings) {
-                        PickupReminderWorker.reconcile(app, state.value)
-                    }
+                        mutable.value = parseParcelState(raw)
+                        if (first || previous.bindings != state.value.bindings) {
+                            PickupReminderWorker.reconcile(app, state.value)
+                        }
                         if (first && !com.aggapp.app.ExpressSettings.notifyEnabled(app)) {
                             request("cancelArrivals", quiet = true)
                         }
                         starting = false
                         page?.get()?.launchIfReady()
-                        if (pendingSync) {
-                            pendingSync = false
-                            ui.post { sync() }
-                        }
+                        if (orders.pending) ui.post { drainOrders() }
                     } else fail()
                     result.success(null)
                 }
                 "closeWeb" -> {
                     if (call.arguments == true) {
-                        lastSync = android.os.SystemClock.elapsedRealtime()
                         notify("绑定成功，正在同步包裹")
                     }
                     page?.get()?.finish()
@@ -128,8 +122,9 @@ internal object ParclyEngine {
         return instance
     }
 
-    fun foreground(on: Boolean) {
-        foreground = on
+    fun foreground(host: android.app.Activity, visible: Boolean) {
+        visibleHosts.update(host, visible)
+        val on = foreground
         if (page?.get() != null) return
         engine?.lifecycleChannel?.let { if (on) it.appIsResumed() else it.appIsPaused() }
     }
@@ -146,14 +141,20 @@ internal object ParclyEngine {
         }
     }
 
-    fun sync(force: Boolean = false) {
-        val current = state.value
-        if (!current.ready) { pendingSync = true; return }
-        if (current.syncing || current.bound.isEmpty()) return
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (!force && lastSync != 0L && now - lastSync < 30_000) return
-        lastSync = now
-        request("sync", quiet = !force)
+    /** One forced pass per board entry, including the very first engine bootstrap. */
+    fun refreshOrders(context: Context) {
+        orders.open()
+        if (!state.value.ready) prepare(context, fromUi = true)
+        else drainOrders()
+    }
+
+    private fun drainOrders() {
+        val verb = orders.take(state.value) ?: return
+        request(verb, quiet = true) { result ->
+            val busy = result == "正在处理，请稍候" || result == "正在同步，请稍候"
+            if (orders.finish(busy)) ui.postDelayed({ drainOrders() }, 450L)
+            else if (result == null || busy) mutable.value = state.value.copy(issue = true)
+        }
     }
 
     fun request(

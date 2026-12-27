@@ -1,5 +1,11 @@
 package com.schedule.rachelding.ui
 
+import com.schedule.rachelding.ui.common.lifeTouch
+
+import com.schedule.rachelding.ui.theme.LifeActionIcon
+import com.schedule.rachelding.ui.theme.LifeLook
+import com.schedule.rachelding.ui.theme.SageBg
+import com.schedule.rachelding.ui.theme.CardWhite
 import androidx.compose.animation.core.Animatable
 import com.schedule.rachelding.ui.theme.cds.CdsIcons
 import com.schedule.rachelding.ui.theme.cds.CdsRadius
@@ -9,7 +15,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -33,7 +38,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,63 +50,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.schedule.rachelding.ui.common.emilTap
 import com.schedule.rachelding.ui.theme.cds.CdsMotion
 import com.schedule.rachelding.ui.theme.cds.CdsReduceMotion
-import com.schedule.rachelding.ui.glass.GlassElevation
-import com.schedule.rachelding.ui.glass.liquidGlassSurface
-import com.schedule.rachelding.ui.theme.BarCenterVeil
-import com.schedule.rachelding.ui.theme.BarScrim
 import com.schedule.rachelding.ui.theme.BrandGreen
-import com.schedule.rachelding.ui.theme.BrandGreenSoft
-import com.schedule.rachelding.ui.theme.GlassEdge
 import com.schedule.rachelding.ui.theme.InkDark
 import com.schedule.rachelding.ui.theme.InkGray
 import com.schedule.rachelding.ui.theme.InkMid
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
 
-/**
- * 底栏中央上滑面板。
- *
- * ── 视觉：完全照抄底栏的液态玻璃 ──────────────────────────────────
- * 底栏那层的真实做法（MainScaffold.GlassBottomBar）：
- *
- *      Modifier
- *          .layerBackdrop(barBackdrop)              // ① 先挂一个 layer backdrop
- *          .liquidGlassSurface(
- *              backdrop = backdrop,                 // ② 用外层 backdrop 做折射源
- *              elevation = GlassElevation.Chrome,   // ③ Chrome 档，不是 Elevated
- *              lensDp = 26.dp,
- *              chromatic = true,
- *              onSurface = {                        // ④ 三层动态遮罩
- *                  drawRect(BarScrim)
- *                  drawRect(Brush.horizontalGradient(...BarCenterVeil...))
- *                  drawRect(Brush.verticalGradient(...))   // 顶缘高光条
- *              },
- *          )
- *
- * 第一次做的时候只传了 elevation=Elevated + corner，没挂 layerBackdrop，
- * 也没画 onSurface 遮罩 —— 结果看起来是「半透明白块」，不是玻璃。
- * 现在按上面四步原样实现，面板和底栏是同一材质。
- *
- * ── 交互：上滑手势 ────────────────────────────────────────────────
- * 不是点一下就弹。用 draggable 记录上滑位移，
- * 松手时超过阈值才展开，同时面板跟着手指上移（跟手效果）。
- */
+/** 轻乖工具抽屉。保留上滑、阻尼、编辑与长按；单色面板不再采样整屏。 */
 @Composable
 fun BottomSheetPanel(
     visible: Boolean,
-    backdrop: Backdrop,
     /** 拖动阶段的跟手进度 0..1：面板在松手前就跟着手指上浮 */
     pullFraction: Float = 0f,
     onDismiss: () -> Unit,
@@ -129,10 +94,7 @@ fun BottomSheetPanel(
     val hapticView = androidx.compose.ui.platform.LocalView.current
     val hapticOf: (Int) -> Unit = { kind ->
         runCatching {
-            hapticView.performHapticFeedback(
-                kind,
-                android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING,
-            )
+            hapticView.performHapticFeedback(kind)
         }
         Unit
     }
@@ -185,8 +147,6 @@ fun BottomSheetPanel(
 
     if (progress.value <= 0.002f && dragY == 0f) return
 
-    // 面板自己的 layer backdrop：让面板内部（图标块等）也能被折射
-    val panelBackdrop = rememberLayerBackdrop()
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // ── 遮罩
@@ -226,44 +186,8 @@ fun BottomSheetPanel(
                         (pullFraction * 1.4f).coerceIn(0f, 1f)
                     }
                 }
-                // ① 先挂 layer backdrop（和底栏一致）
-                .layerBackdrop(panelBackdrop)
-                // ② 液态玻璃本体
-                .liquidGlassSurface(
-                    backdrop = backdrop,
-                    elevation = GlassElevation.Chrome,   // ③ 和底栏同档
-                    lensDp = 26.dp,
-                    chromatic = true,
-                    corner = 30.dp,
-                    // 大卡片压在浅画布上，外投影收着，否则读成一团灰晕
-                    shadowAlpha = 0.10f,
-                    highlightAlpha = 0.55f,
-                    edgeColor = GlassEdge,
-                    // ④ 三层遮罩：基础奶白 + 中心垫层 + 顶缘高光
-                    onSurface = {
-                        drawRect(BarScrim.copy(alpha = BarScrim.alpha + 0.10f))
-                        drawRect(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    BarCenterVeil.copy(alpha = 0f),
-                                    BarCenterVeil,
-                                    BarCenterVeil,
-                                    BarCenterVeil.copy(alpha = 0f),
-                                ),
-                                startX = 0f,
-                                endX = size.width,
-                            )
-                        )
-                        // 顶缘 1.5dp 高光条
-                        drawRect(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.34f), Color.Transparent),
-                                startY = 0f,
-                                endY = 1.5.dp.toPx(),
-                            )
-                        )
-                    },
-                )
+                .clip(LifeLook.panel)
+                .background(SageBg)
                 // ⑤ 下拉关闭手势
                 .draggable(
                     orientation = Orientation.Vertical,
@@ -349,7 +273,7 @@ fun BottomSheetPanel(
                         color = BrandGreen,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .clickable { onDoneEditing() }
+                            .lifeTouch().clickable { onDoneEditing() }
                             .padding(horizontal = CdsSpace.md, vertical = CdsSpace.xs),
                     )
                 }
@@ -476,7 +400,7 @@ fun BottomSheetPanel(
                         .fillMaxWidth()
                         .padding(horizontal = CdsSpace.md)
                         .clip(RoundedCornerShape(CdsRadius.xxl))
-                        .clickable { onEnterEditing() }
+                        .lifeTouch().clickable { onEnterEditing() }
                         .padding(horizontal = CdsSpace.md, vertical = CdsSpace.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -530,45 +454,15 @@ private fun SheetTile(
                 // 编辑态里没被选中的整体压到 0.55，一眼看出「现在工具栏里有哪几个」
                 alpha = local * if (checked == false) 0.55f else 1f
             }
-            .clip(RoundedCornerShape(CdsRadius.xxl))
-            // ★ 深色适配：原来写死白 38%，深色面板上会糊成一块灰白，
-            //   与周围深色不吃色。深色改用「深底 + 淡白描边」表达分层。
-            .background(
-                if (com.schedule.rachelding.ui.theme.IsDark) {
-                    Color.White.copy(alpha = 0.07f)
-                } else {
-                    Color.White.copy(alpha = 0.38f)
-                }
-            )
-            .border(
-                0.5.dp,
-                if (com.schedule.rachelding.ui.theme.IsDark) {
-                    Color.White.copy(alpha = 0.10f)
-                } else {
-                    com.schedule.rachelding.ui.theme.cds.CdsBorder.hairline
-                },
-                RoundedCornerShape(CdsRadius.xxl),
-            )
+            .clip(LifeLook.inset)
+            .background(CardWhite)
             // 统一走 emil 手感：按压 0.985（60ms EaseOut）+ 轻触/长按各自的震动档
             .emilTap(onTap = onClick, onLongPress = onLongPress)
             .padding(horizontal = CdsSpace.md, vertical = CdsSpace.md),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box {
-                Box(
-                    Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(CdsRadius.panel))
-                        .background(BrandGreenSoft),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        item.icon,
-                        contentDescription = item.label,
-                        tint = BrandGreen,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
+                LifeActionIcon(item.icon, size = 32.dp)
                 // 编辑态：已在工具栏里的打一个勾，位置在图标右下角
                 if (checked == true) {
                     Box(

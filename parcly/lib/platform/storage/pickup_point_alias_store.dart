@@ -4,6 +4,7 @@
 /// 真机在设置「取件点合并」里声明。与 KeepAliveStore 一样用明文 Hive box。
 library;
 
+import 'parcel_scope.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 
@@ -14,7 +15,7 @@ const String kPickupPointAliasesBox = 'pickup_point_aliases';
 
 class PickupPointAliasStore {
   static const String _boxName = kPickupPointAliasesBox;
-  static const String _entriesKey = 'entries';
+  String get _entriesKey => ParcelScope.current().aliasKey;
   static const int _schemaVersion = 1;
 
   Box? _box;

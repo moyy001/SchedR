@@ -8,6 +8,7 @@ import '../../core/models/package_status.dart';
 import '../../ui/providers/package_provider.dart';
 import 'platform_connector.dart';
 import 'taobao_connector.dart';
+import '../storage/parcel_scope.dart';
 import 'jd_connector.dart';
 import 'pdd_connector.dart';
 import '../storage/platform_auth_store.dart';
@@ -24,7 +25,8 @@ final syncStateProvider = StateProvider<bool>((ref) => false);
 ///
 /// 真机日志：三平台并行冷启动 WebView 时，京东 13.7s、拼多多 17s 才返回首包，
 /// 12s 会把已经拿到的数据误杀成「同步失败」。
-const Duration kConnectorPerPlatformTimeout = Duration(seconds: 20);
+const Duration kConnectorPerPlatformTimeout = Duration(seconds: 26);
+const Duration kInteractiveSyncTimeout = Duration(seconds: 38);
 
 final RegExp _shelfCodeReg = RegExp(r'^\d{1,3}-\d{1,3}-\d{2,5}$');
 
@@ -32,6 +34,15 @@ class ConnectorManager {
   final Ref _ref;
   final List<PlatformConnector> _realConnectors = [];
   String? _lastIssue;
+  // Fixed, non-sensitive outcomes only; never send exception messages or
+  // provider HTML to the native screen.
+  final _outcomes = <String, (DateTime?,String)>{};
+  String? outcomeFor(String p) {
+    final result = _outcomes[p];
+    if (result == null || result.$1 != PlatformAuthStore().getBoundTime(p)) return null;
+    return result.$2;
+  }
+
 
   /// 本次同步是否为用户主动触发的强制重拉（忽略「24 小时内已同步」跳过）
   bool _forceRefetch = false;
@@ -42,10 +53,12 @@ class ConnectorManager {
   ConnectorManager(this._ref) {
     _realConnectors.addAll([
       TaobaoH5Connector(
+        reconcile: (rows) => _ref.read(packageListProvider.notifier).reconcileTaobao(rows),
         getActiveTrackingNumbers: () {
           final list = _ref.read(packageListProvider);
           return list
               .where((p) =>
+                  ParcelScope.owner(p.platform) == 'taobao' &&
                   p.status == PackageStatus.arrived &&
                   !_shelfCodeReg.hasMatch(p.pickupCode.trim()))
               .map((p) => p.trackingNumber.trim())
@@ -53,13 +66,15 @@ class ConnectorManager {
               .toList();
         },
         // 已签收订单只请求一次详情：连接器请求前查本地包裹
-        getLocalPackages: () => _ref.read(packageListProvider),
+        getLocalPackages: () => _ref.read(packageListProvider)
+            .where((p) => ParcelScope.owner(p.platform) == 'taobao').toList(),
         shouldForceRefetch: () => _forceRefetch,
         shouldForceSignedDetail: () => _forceSignedDetail,
       ),
-      JdH5Connector(),
+      JdH5Connector(getLocalPackages: () => _ref.read(packageListProvider).where((p) => p.platform == 'jd').toList()),
       PddH5Connector(
-        getLocalPackages: () => _ref.read(packageListProvider),
+        getLocalPackages: () => _ref.read(packageListProvider).where((p) => p.platform == 'pdd').toList(),
+        shouldForceRefetch: () => _forceRefetch,
       ),
     ]);
   }
@@ -84,6 +99,7 @@ class ConnectorManager {
   /// 前端重登某一平台时应优先调用本方法，避免把其它平台仍有效的失效提示抹掉。
   void clearLastIssueFor(String platform) {
     final p = platform.toLowerCase();
+    _outcomes.remove(p);
     for (final c in _realConnectors) {
       if (c.platformId.toLowerCase() != p) continue;
       c.clearLastIssue();
@@ -113,7 +129,7 @@ class ConnectorManager {
     final activeRealConnectors = <PlatformConnector>[];
     for (final c in _realConnectors) {
       final auth = await c.isAuthenticated();
-      if (auth) {
+      if (auth && !PlatformAuthStore().isExpired(c.platformId)) {
         activeRealConnectors.add(c);
       }
     }
@@ -145,7 +161,8 @@ class ConnectorManager {
     _forceRefetch = force;
     _forceSignedDetail = forceSignedDetail;
     final notifier = _ref.read(packageListProvider.notifier);
-    int newCount = 0;
+    // A preview and its enriched detail are two emissions for one order.
+    final received = <String>{};
     final sw = Stopwatch()..start();
     _lastIssue = null;
 
@@ -164,17 +181,25 @@ class ConnectorManager {
         return 0;
       }
 
-      final legTimeout = perPlatformTimeout ?? kConnectorPerPlatformTimeout;
+      final legTimeout = perPlatformTimeout ??
+          (force ? kInteractiveSyncTimeout : kConnectorPerPlatformTimeout);
       final futures = connectors.map((connector) async {
         final cw = Stopwatch()..start();
         var completed = false;
+        var timedOut = false;
+        var acceptRows = true;
+        final auth = PlatformAuthStore();
+        final boundAt = auth.getBoundTime(connector.platformId);
         try {
           // P42-b：单腿硬超时；只结束本平台 future，不取消其它平台
-          await (() async {
+          await PlatformAuthStore.inGrant(connector.platformId, boundAt, () async {
             await for (final package in connector.streamSync()) {
-              if (!PlatformAuthStore().isBlacklisted(package.id, trackingNumber: package.trackingNumber)) {
+              // Future.timeout alone cannot cancel a late stream event. Never
+              // repopulate the board from an old task or a replaced login.
+              if (!acceptRows || boundAt != auth.getBoundTime(connector.platformId)) break;
+              if (!auth.isBlacklisted(package.id, trackingNumber: package.trackingNumber)) {
                 notifier.addPackage(package);
-                newCount++;
+                received.add(package.id);
                 if (package.status == PackageStatus.delivering ||
                     package.status == PackageStatus.arrived ||
                     package.status == PackageStatus.transit) {
@@ -182,9 +207,11 @@ class ConnectorManager {
                 }
               }
             }
-          })().timeout(legTimeout);
+          }).timeout(legTimeout);
           completed = true;
         } on TimeoutException {
+          timedOut = true;
+          acceptRows = false;
           debugPrint(
             '[ConnectorManager] ${connector.platformId} sync timed out '
             '(${legTimeout.inMilliseconds}ms)',
@@ -210,24 +237,38 @@ class ConnectorManager {
             _lastIssue = _lastIssue == null ? msg : '$_lastIssue；$msg';
           }
         } finally {
+          acceptRows = false;
           cw.stop();
           triggerEarly();
           debugPrint('[ConnectorManager] ${connector.platformId} sync took ${cw.elapsedMilliseconds}ms');
           // 只记录真正完成的同步：超时/软失败/登录失效若也记，会误让保活跳过 6 小时心跳
           final authExpired = PlatformAuthStore().isExpired(connector.platformId);
-          if (completed && connector.lastSyncSucceeded && !authExpired) {
+          final sameGrant = boundAt == auth.getBoundTime(connector.platformId);
+          if (sameGrant) {
+            final problem = connector.lastIssue ?? '';
+            final code = authExpired ? 'expired'
+                : timedOut ? 'timeout'
+                : problem.contains('轨迹') ? 'tracks'
+                : problem.contains('列表') ? 'list'
+                : problem.contains('驿站') ? 'station'
+                : !completed || !connector.lastSyncSucceeded ? 'incomplete'
+                : connector is TaobaoH5Connector && connector.recentLimitReached ? 'recent'
+                : 'ok';
+            _outcomes[connector.platformId] = (boundAt, code);
+          }
+          if (sameGrant && completed && connector.lastSyncSucceeded && !authExpired) {
             await SyncHistoryManager().recordPlatformSync(connector.platformId);
           }
           // 京东 DOM 兜底的伪 id 会随标题变化，清掉本轮没再产出的旧卡；
           // 结构化订单列表成功解析时（即使过滤后 0 单）也清理：
           // 结构化源已判定没有快递时，DOM 伪卡不应继续留在列表里。
-          if (completed &&
+          if (sameGrant && completed &&
               connector is JdH5Connector &&
               connector.lastSyncCompleted &&
               connector.lastSyncSawStructuredList) {
             notifier.pruneJdSyntheticCardsNotIn(connector.lastSyncYieldedIds);
           }
-          final issue = connector.lastIssue;
+          final issue = sameGrant ? connector.lastIssue : null;
           if (issue != null && (_lastIssue == null || !_lastIssue!.contains(issue))) {
             _lastIssue = _lastIssue == null ? issue : '$_lastIssue；$issue';
           }
@@ -236,8 +277,8 @@ class ConnectorManager {
 
       await Future.wait(futures);
       sw.stop();
-      debugPrint('[ConnectorManager] sync done: $newCount packages in ${sw.elapsedMilliseconds}ms');
-      return newCount;
+      debugPrint('[ConnectorManager] sync done: ${received.length} packages in ${sw.elapsedMilliseconds}ms');
+      return received.length;
     } finally {
       _forceRefetch = false;
       _forceSignedDetail = false;

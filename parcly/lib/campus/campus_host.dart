@@ -1,4 +1,4 @@
-// SchedR Campus: keep native navigation/cards, drive the real Parcly services.
+// SchedR-Pro: keep native navigation/cards, drive the real Parcly services.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -12,7 +12,6 @@ import '../platform/connectors/connector_manager.dart';
 import '../platform/keep_alive/keep_alive_controller.dart';
 import '../platform/notification/notification_adapter.dart';
 import '../platform/storage/platform_auth_store.dart';
-import '../platform/sync/background_sync_service.dart';
 import '../ui/providers/package_provider.dart';
 import '../ui/providers/pickup_point_alias_provider.dart';
 import '../ui/providers/platform_auth_status_provider.dart';
@@ -106,10 +105,7 @@ class CampusHost {
   }
 
   Future<void> _cancelReminders() async {
-    final notifications = NotificationAdapter();
-    for (final p in ref.read(packageListProvider)) {
-      await notifications.cancelNotification(p.id);
-    }
+    await ref.read(packageListProvider.notifier).cancelArrivals();
   }
 
   Future<Object?> _handle(MethodCall call) async {
@@ -159,10 +155,7 @@ class CampusHost {
       return null;
     }
     if (call.method == 'tracks') {
-      final p = ref
-          .read(packageListProvider)
-          .where((item) => item.id == id)
-          .firstOrNull;
+      final p = packages.resolveAction(id);
       return p == null ? <Fields>[] : campusTracks(p);
     }
     // Test the very same plugin and channel as a real arrival. No account,
@@ -186,7 +179,7 @@ class CampusHost {
     }
     if (call.method == 'poll' &&
         (_webBusy || _busy || ref.read(syncStateProvider))) {
-      return true; // Do not compete with a foreground login or a running sync.
+      return 'busy'; // Do not compete with login or a running sync.
     }
     if (_busy) return '正在处理，请稍候';
     _busy = true;
@@ -199,7 +192,7 @@ class CampusHost {
           }
           await manager.syncAll();
           await packages.waitForArrivalPosts();
-          return true;
+          return manager.lastIssue == null;
         case 'sync':
         case 'force':
         case 'restoreDeleted':
@@ -208,6 +201,9 @@ class CampusHost {
             return '没有已删除的包裹';
           }
           if (!kPlatformIds.any(store.isBound)) return '请先登录快递账号';
+          if (known && (!store.isBound(id) || store.isExpired(id))) {
+            return '请先重新登录此平台';
+          }
           if (call.method == 'restoreDeleted') {
             store.clearBlacklist();
           }
@@ -216,6 +212,7 @@ class CampusHost {
                   manager.realConnectors
                       .where((c) => c.platformId == id)
                       .toList(),
+                  force: true,
                 )
               : await manager.syncAll(force: call.method == 'force');
           if (manager.lastIssue?.isNotEmpty == true) {
@@ -233,12 +230,11 @@ class CampusHost {
         case 'picked':
         case 'undo':
         case 'delete':
-          if (!ref.read(packageListProvider).any((p) => p.id == id)) {
-            return '包裹状态已更新';
-          }
-          if (call.method == 'picked') packages.markPickedUp(id);
-          if (call.method == 'undo') packages.restorePackage(id);
-          if (call.method == 'delete') packages.removePackage(id);
+          final parcel = packages.resolveAction(id);
+          if (parcel == null) return '账号或包裹状态已更新';
+          if (call.method == 'picked') packages.markPickedUp(parcel.id);
+          if (call.method == 'undo') packages.restorePackage(parcel.id);
+          if (call.method == 'delete') packages.removePackage(parcel.id);
           return null;
         case 'clear':
           if (ref.read(syncStateProvider)) return '请等同步完成后再清空';
@@ -299,19 +295,8 @@ class _WebRoot extends ConsumerStatefulWidget {
 }
 
 class _WebRootState extends ConsumerState<_WebRoot> {
-  late final BackgroundSyncService service;
-  @override
-  void initState() {
-    super.initState();
-    service = BackgroundSyncService(ref)..initialize();
-  }
-
-  @override
-  void dispose() {
-    service.dispose();
-    super.dispose();
-  }
-
+  // Native WorkManager is the only background poller in the campus host.
+  // A second Dart timer would re-request the same parcels on every pause.
   Future<bool> open(String id) async {
     if (id == 'shop') {
       await PddWebScreen.open(context);

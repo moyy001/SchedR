@@ -1,5 +1,9 @@
 package com.schedule.rachelding.ui.profile
 
+import com.schedule.rachelding.ui.theme.cds.LifeTextButton
+
+import com.schedule.rachelding.ui.common.lifeTouch
+
 import com.schedule.rachelding.ui.theme.cds.CdsType
 import com.schedule.rachelding.ui.theme.cds.CdsSpace
 import androidx.compose.foundation.clickable
@@ -59,7 +63,7 @@ internal fun ProfileEditors(editor: String?, settings: AppSettings, start: Local
         DatePickerDialog(
             onDismissRequest = dismiss,
             confirmButton = {
-                TextButton(
+                LifeTextButton(
                     onClick = {
                         picker.selectedDateMillis?.let { model.setTermStartEpochDay(it / 86_400_000L) }
                         dismiss()
@@ -67,7 +71,7 @@ internal fun ProfileEditors(editor: String?, settings: AppSettings, start: Local
                     enabled = picker.selectedDateMillis != null,
                 ) { Text("确定") }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text("取消") } },
+            dismissButton = { LifeTextButton(onClick = dismiss) { Text("取消") } },
         ) {
             DatePicker(picker, title = { Text("选择第一周内任一天", modifier = Modifier.padding(CdsSpace.lg), color = InkDark) })
         }
@@ -148,7 +152,7 @@ internal fun ProfileEditors(editor: String?, settings: AppSettings, start: Local
                     TermCalculator.selectableTerms(settings.term).forEach { term ->
                         val choose = { model.selectTerm(term); dismiss() }
                         Row(
-                            Modifier.fillMaxWidth().clickable(onClick = choose).padding(vertical = CdsSpace.sm),
+                            Modifier.fillMaxWidth().lifeTouch().clickable(onClick = choose).padding(vertical = CdsSpace.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(selected = settings.term == term, onClick = choose)
@@ -203,38 +207,6 @@ internal fun ProfileEditors(editor: String?, settings: AppSettings, start: Local
         }, confirmButton = { CdsDialogButton(text = "保存", variant = CdsButtonVariant.Primary, onClick = { val weeks = value.toIntOrNull(); if (weeks != null && weeks in 4..30) { model.setTermWeeks(weeks); dismiss() } else error = true }) },
             dismissButton = { CdsDialogButton(text = "取消", onClick = dismiss) })
     }
-    if (editor == "theme") {
-        val currentIcon by model.iconStyle.collectAsStateWithLifecycle()
-        AppAlertDialog(onDismissRequest = dismiss, title = { Text("外观") }, text = {
-            // CdsDialog owns the bounded vertical scroll area.
-            Column {
-                ThemeMode.entries.forEach { mode ->
-                    Row(Modifier.fillMaxWidth().clickable { model.setThemeMode(mode); dismiss() }
-                        .padding(vertical = CdsSpace.sm), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = ThemeMode.of(settings.themeMode) == mode,
-                            onClick = { model.setThemeMode(mode); dismiss() })
-                        Text(mode.label, fontSize = CdsType.title, color = InkDark)
-                    }
-                }
-                Spacer(Modifier.height(CdsSpace.md))
-                Text("风格", fontSize = CdsType.bodySm, color = InkDark)
-                com.schedule.rachelding.ui.theme.StyleMode.entries.forEach { style ->
-                    Row(Modifier.fillMaxWidth().clickable { model.setStyleMode(style); dismiss() }
-                        .padding(vertical = CdsSpace.sm), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(
-                            selected = com.schedule.rachelding.ui.theme.StyleMode.of(settings.styleMode) == style,
-                            onClick = { model.setStyleMode(style); dismiss() },
-                        )
-                        Text(style.label, fontSize = CdsType.title, color = InkDark)
-                    }
-                }
-                Spacer(Modifier.height(CdsSpace.md))
-                Text("图标", fontSize = CdsType.bodySm, color = InkDark)
-                IconStylePicker(current = currentIcon, onPick = { model.setIconStyle(it) })
-                Text("点选即预览，返回桌面后生效", fontSize = CdsType.caption, color = InkGray)
-            }
-        }, confirmButton = { CdsDialogButton(text = "关闭", variant = CdsButtonVariant.Primary, onClick = dismiss) })
-    }
     if (editor == "widget") {
         // 小组件外观：只有深浅三档（透明度功能已按需求移除）。
         // 单独一个对话框，而不是并进「外观」——两者作用对象不同
@@ -247,7 +219,7 @@ internal fun ProfileEditors(editor: String?, settings: AppSettings, start: Local
                     com.schedule.rachelding.widget.WidgetDarkMode.entries.forEach { mode ->
                         Row(
                             Modifier.fillMaxWidth()
-                                .clickable { model.setWidgetDarkMode(mode) }
+                                .lifeTouch().clickable { model.setWidgetDarkMode(mode) }
                                 .padding(vertical = CdsSpace.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

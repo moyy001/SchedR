@@ -1,6 +1,5 @@
 package com.schedule.rachelding.ui.common
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,27 +23,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.kyant.backdrop.Backdrop
-import com.schedule.rachelding.ui.glass.GlassElevation
-import com.schedule.rachelding.ui.glass.liquidGlassSurface
-import com.schedule.rachelding.ui.theme.BarCenterVeil
-import com.schedule.rachelding.ui.theme.BarScrim
-import com.schedule.rachelding.ui.theme.BarTopGlint
-import com.schedule.rachelding.ui.theme.GlassEdge
 import com.schedule.rachelding.ui.theme.cds.CdsBorder
 import com.schedule.rachelding.ui.theme.cds.CdsButton
 import com.schedule.rachelding.ui.theme.cds.CdsButtonVariant
 import com.schedule.rachelding.ui.theme.cds.CdsLayout
 import com.schedule.rachelding.ui.theme.cds.CdsRadius
 import com.schedule.rachelding.ui.theme.cds.CdsReduceMotion
-import com.schedule.rachelding.ui.theme.cds.CdsShadow
 import com.schedule.rachelding.ui.theme.cds.CdsSpace
 import com.schedule.rachelding.ui.theme.cds.CdsSurface
 import com.schedule.rachelding.ui.theme.cds.CdsText
@@ -80,23 +70,7 @@ internal fun GlassDialog(
     }
 }
 
-/**
- * 表单滚动，操作区留在卡片底部。
- *
- * ── 两种材质 ────────────────────────────────────────────────────────────
- *
- * [liquidGlass] 为 null（默认）：磨砂近似 —— 97% 不透明语义底色 + 细高光边 + popover 投影。
- * 这是给「居中 Dialog」用的：`Dialog` 是独立窗口，页面的 `layerBackdrop` 采样层
- * 与弹窗窗口不在同一套坐标里，采不到背景，只剩「半透明色块」，所以退成磨砂。
- *
- * [liquidGlass] 非 null：和底栏 (`GlassTabBar`) 完全同一套 `liquidGlassSurface` ——
- * 真实背景采样（vibrancy + blur + SDF 折射）+ 受光面高光 + GlassEdge 细边。
- * 调用方负责传一个「和本弹层窗口原点一致」的 backdrop（见各调用点注释）。
- *
- * ※ 现状（课程编辑实机评估后回退）：`CourseEditDialog` 试过这条玻璃路径，
- *   实机看过之后决定回到磨砂，现在不传本参数。本分支作为组件能力保留，
- *   以后其他弹窗若要用，需重新在真机上确认观感（尤其表单密集的可读性）。
- */
+/** 分组弹窗和课程编辑面板用同一张不透明纯色卡片。 */
 @Composable
 internal fun GlassDialogPanel(
     title: String,
@@ -105,17 +79,6 @@ internal fun GlassDialogPanel(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(CdsRadius.composer),
     handle: (@Composable () -> Unit)? = null,
-    /**
-     * 真实液态玻璃的采样源：传与底栏同一个 `Backdrop`，材质就与底栏一致。
-     *
-     * 能不能传，取决于弹层是不是「和页面同窗口原点」：
-     *  · `ModalBottomSheet` 虽然也是独立 Dialog 窗口，但它铺满屏幕
-     *    （M3 `ModalBottomSheetDialogWrapper` 里 `window.setLayout(-1, -1)`），
-     *    窗口原点与 Activity 内容区重合，`drawBackdrop` 的跨窗口坐标回退
-     *    （`positionInWindow` 相减）算出来的位移是对的 → 可以传；
-     *  · 居中 `Dialog`（本文件的 [GlassDialog]）不保证这个前提 → 不传。
-     */
-    liquidGlass: Backdrop? = null,
     /**
      * 内容区是否保留平台 overscroll（Android 12+ 滚到底的橡皮筋拉伸）。
      *
@@ -129,74 +92,14 @@ internal fun GlassDialogPanel(
     val progress = rememberEmilEnter(0)
     val enter = if (CdsReduceMotion.enabled) Modifier.emilEnter(progress, riseDp = 6f) else Modifier
 
-    if (liquidGlass == null) {
-        Surface(
-            modifier = modifier
-                .then(enter)
-                .then(CdsShadow.popover(shape)),
-            shape = shape,
-            color = CdsSurface.s2.copy(alpha = 0.97f),
-            contentColor = CdsText.primary,
-            border = BorderStroke(
-                0.5.dp,
-                Brush.verticalGradient(listOf(GlassEdge, CdsBorder.hairline)),
-            ),
-        ) {
-            GlassDialogPanelBody(
-                title = title,
-                description = description,
-                handle = handle,
-                actions = actions,
-                contentOverscroll = contentOverscroll,
-                content = content,
-            )
-        }
-    } else {
-        Box(
-            modifier
-                .then(enter)
-                .liquidGlassSurface(
-                    backdrop = liquidGlass,
-                    // ★ 和底栏 / 底栏功能面板同档：Chrome（这一档自己不带垫层色）。
-                    //   试过 Elevated —— 本仓库自己的经验（BottomSheetPanel 顶部注释）就是
-                    //   「只传 Elevated + corner，结果看起来是半透明白块，不是玻璃」，
-                    //   0.88 的垫层会把折射全压掉。所以垫层改由下面的 onSurface 手画，
-                    //   厚度按「表单要读字」取到 0.59 左右（灰画布上仍看得见模糊与折射）。
-                    elevation = GlassElevation.Chrome,
-                    lensDp = 24.dp,
-                    corner = CdsRadius.composer,
-                    // 大卡片压在画布上，外投影与高光都收着（同 BottomSheetPanel 的口径）
-                    shadowAlpha = 0.10f,
-                    highlightAlpha = 0.55f,
-                    edgeColor = GlassEdge,
-                    onSurface = {
-                        // ① 基础遮罩：与底栏功能面板完全同一个基数（BarScrim + 0.10）
-                        drawRect(BarScrim.copy(alpha = BarScrim.alpha + 0.10f))
-                        // ② 通铺垫层：面板内部铺满表单，不能像底栏那样两端透明，
-                        //    所以把 BarCenterVeil 从「中间 80% 渐变」改成整块通铺
-                        drawRect(BarCenterVeil)
-                        // ③ 顶缘 2dp 高光条（底栏 ③ 同一口径）
-                        drawRect(
-                            Brush.verticalGradient(
-                                listOf(BarTopGlint, Color.Transparent),
-                                startY = 0f,
-                                endY = 2.dp.toPx(),
-                            ),
-                        )
-                    },
-                )
-                // 玻璃本体不裁子节点，圆角裁切交给这里（边框/投影画在这层之外，不受影响）
-                .clip(shape),
-        ) {
-            GlassDialogPanelBody(
-                title = title,
-                description = description,
-                handle = handle,
-                actions = actions,
-                contentOverscroll = contentOverscroll,
-                content = content,
-            )
-        }
+    Surface(
+        modifier = modifier.then(enter),
+        shape = shape, color = CdsSurface.s2, contentColor = CdsText.primary,
+    ) {
+        GlassDialogPanelBody(
+            title = title, description = description, handle = handle, actions = actions,
+            contentOverscroll = contentOverscroll, content = content,
+        )
     }
 }
 

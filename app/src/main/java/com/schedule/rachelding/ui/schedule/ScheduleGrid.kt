@@ -1,5 +1,10 @@
 package com.schedule.rachelding.ui.schedule
 
+import com.schedule.rachelding.ui.common.lifeTouch
+
+import com.schedule.rachelding.ui.theme.LifeLook
+import com.schedule.rachelding.ui.theme.CardWhite
+import com.schedule.rachelding.ui.theme.Hairline
 import androidx.compose.runtime.LaunchedEffect
 import com.schedule.rachelding.ui.theme.cds.CdsPalette
 import com.schedule.rachelding.ui.theme.cds.CdsSpace
@@ -15,7 +20,6 @@ import com.schedule.rachelding.data.local.HolidayDay
 import androidx.compose.runtime.getValue
 import com.schedule.rachelding.ui.navigation.rememberPageTime
 import kotlin.math.roundToInt
-import java.time.LocalTime
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -123,7 +127,7 @@ internal val ScheduleHeaderHeight = HeaderHeight
 
 /** 今日强调（示例图的暖红） */
 private val TodayAccent: Color
-    get() = if (IsDark) CdsRole.danger else CdsRole.danger
+    get() = CdsBrand.ink
 
 /** 当前时间线：比今日强调再亮一点，压在课程卡上也看得清 */
 private val NowLineColor: Color
@@ -251,9 +255,9 @@ private fun NowTimeLine(
 
 /** 白色网格底 + 浅灰网格线 */
 private val GridBg: Color
-    get() = if (IsDark) com.schedule.rachelding.ui.theme.FillSubtle else Color.White
+    get() = CardWhite
 private val GridLine: Color
-    get() = if (IsDark) Color.White.copy(alpha = 0.08f) else com.schedule.rachelding.ui.theme.TintNeutral
+    get() = Hairline.copy(alpha = if (IsDark) .07f else .045f)
 
 // The grid knows how many lanes a card occupies before measuring. The common
 // single-lane case needs no subcomposition; only overlaps divide up the width.
@@ -328,7 +332,7 @@ fun ScheduleGrid(
     val rowHeight = gridDensity.fittedRowHeight(manualRows, maxPeriod, if (draft == null) availableBodyPx else 0)
     val roomy = manualRows == MANUAL_PERIODS && rowHeight >= 60.dp * gridDensity.fontScale
     val narrow = shownDays.last > 5
-    val headerBg = if (IsDark) com.schedule.rachelding.ui.theme.TintNeutral else Color.White
+    val headerBg = CardWhite
     val weekendColor = BrandGreen
 
     // A December week may also need January. Read both years independently so
@@ -340,7 +344,7 @@ fun ScheduleGrid(
         remember(first, second) { (first + second).associateBy { it.date } }
     } else emptyMap()
 
-    Column(modifier) {
+    Column(modifier.clip(LifeLook.panel).background(CardWhite)) {
         // ---- 横轴：交叉角月份（强调色）+ 单字星期 + 日期 + 圆点 ----
         Row(
             Modifier
@@ -727,7 +731,7 @@ fun ScheduleGrid(
                             .padding(top = 10.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .background(BrandGreen.copy(alpha = 0.92f))
-                            .clickable { onCancelDrag() }
+                            .lifeTouch().clickable { onCancelDrag() }
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -824,24 +828,18 @@ private fun CourseCard(
 ) {
     val pal = paletteMap[course.name] ?: paletteFor(course.name)
     val isPh = placeholderNote != null
+    // 卡片形状不依赖阴影；上下两块底色与按压反馈必须一起裁剪。
+    val shape = RoundedCornerShape(CdsRadius.courseCell)
     Column(
-        modifier
+        modifier.lifeTouch()
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (isPh) CdsPalette.scheduleCourseCardBgGray else pal.container)
             .then(
-                if (isPh) Modifier
-                    .clip(RoundedCornerShape(CdsRadius.courseCell))
-                    .background(CdsPalette.scheduleCourseCardBgGray)
-                    .border(
-                        0.5.dp,
-                        com.schedule.rachelding.ui.theme.cds.CdsBorder.hairline,
-                        RoundedCornerShape(CdsRadius.courseCell),
-                    )
+                if (isPh) Modifier.border(0.5.dp, com.schedule.rachelding.ui.theme.cds.CdsBorder.hairline, shape)
                 else Modifier
-                    // 所有样式下 sm 都是正海拔阴影，自带同形状的裁剪。每张卡只建一层。
-                    .then(com.schedule.rachelding.ui.theme.cds.CdsShadow.sm(RoundedCornerShape(CdsRadius.courseCell)))
-                    .fillMaxWidth()
-                    .background(pal.container)
             )
-            // 占位格也要能点：点开详情才能撤销；长按仍是二级菜单
+            // 占位课卡仍支持点击和长按。
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         // 高卡把课名放在信息栏上方的正中央；「调」角标仍贴右上。
@@ -851,8 +849,7 @@ private fun CourseCard(
         ) {
             Text(
                 course.name,
-                style = if (roomy) LocalTextStyle.current.copy(lineBreak = LineBreak.Heading)
-                    else LocalTextStyle.current,
+                style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
                 fontSize = when {
                     narrow -> 10.sp
                     roomy && (LocalDensity.current.fontScale > 1.15f || course.name.length == 5) -> 11.5.sp
@@ -873,7 +870,7 @@ private fun CourseCard(
                     // 调课块原来左右各留 12dp 给右上角「调」角标让位，格子只有 ~58dp 宽，
                     // 扣掉 24dp 就只剩一个字的宽度 —— 课程名被挤成「一竖」。
                     // 收到 6dp：角标仍然不会压住文字，同时能放下两个字。
-                    .padding(horizontal = if (course.isOneOff && !isPh) 6.dp else if (compact || roomy) 2.dp else 4.dp,
+                    .padding(horizontal = if (course.isOneOff && !isPh) 6.dp else 2.dp,
                         vertical = if (compact) 2.dp else 4.dp),
             )
             if (course.isOneOff && !isPh) {
@@ -920,13 +917,7 @@ private fun CourseCard(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    // ★ 深色适配：原来写死白遮罩 alpha 0.5，
-                    //   深色模式下课程卡是暗底，白遮罩会把浅色文字洗掉。
-                    //   深色改用黑遮罩（压暗），浅色仍用白遮罩（提亮）。
-                    .background(
-                        if (IsDark) Color.Black.copy(alpha = 0.32f)
-                        else Color.White.copy(alpha = 0.5f)
-                    )
+                    .background(CardWhite.copy(alpha = if (IsDark) .30f else .38f))
                     .padding(horizontal = CdsSpace.hairline, vertical = if (roomy) 5.dp else CdsSpace.hairline),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -946,7 +937,7 @@ private fun CourseCard(
                         course.place,
                         fontSize = when { narrow -> 8.sp; roomy -> 10.sp; else -> 9.sp },
                         lineHeight = when { narrow -> 9.sp; roomy -> 13.sp; else -> 11.sp },
-                        color = pal.body.copy(alpha = 0.85f),
+                        color = pal.body,
                         maxLines = if (narrow) 3 else 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,

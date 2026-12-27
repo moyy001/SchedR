@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
@@ -44,7 +42,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.schedule.rachelding.ui.theme.GlassEdge
 import com.schedule.rachelding.ui.theme.cds.CdsBorder
 import com.schedule.rachelding.ui.theme.cds.CdsButton
 import com.schedule.rachelding.ui.theme.cds.CdsButtonSize
@@ -53,7 +50,6 @@ import com.schedule.rachelding.ui.theme.cds.CdsLayout
 import com.schedule.rachelding.ui.theme.cds.CdsMotion
 import com.schedule.rachelding.ui.theme.cds.CdsRadius
 import com.schedule.rachelding.ui.theme.cds.CdsReduceMotion
-import com.schedule.rachelding.ui.theme.cds.CdsShadow
 import com.schedule.rachelding.ui.theme.cds.CdsSpace
 import com.schedule.rachelding.ui.theme.cds.CdsSurface
 import com.schedule.rachelding.ui.theme.cds.CdsText
@@ -149,15 +145,10 @@ fun CdsDialog(
                 Surface(
                     shape = shape,
                     color = containerColor,
-                    border = BorderStroke(
-                        0.5.dp,
-                        Brush.verticalGradient(listOf(GlassEdge, CdsBorder.hairline)),
-                    ),
                     modifier = modifier
                         .widthIn(max = 480.dp)
                         .fillMaxWidth()
-                        .heightIn(max = maxHeight.coerceAtMost(640.dp))
-                        .then(CdsShadow.popover(shape)),
+                        .heightIn(max = maxHeight.coerceAtMost(640.dp)),
                 ) {
                     Column {
                         Column(

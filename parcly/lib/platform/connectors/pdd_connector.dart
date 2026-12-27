@@ -25,6 +25,7 @@ import '../storage/platform_auth_store.dart';
 import '../webview/platform_cookie.dart';
 import 'pdd_trace_parser.dart';
 import 'platform_connector.dart';
+import 'recent_order_feed.dart' show shouldShowOrder;
 import 'concurrent_limiter.dart';
 import 'package:pickup_app/core/parser/pickup_point_name.dart';
 
@@ -99,14 +100,17 @@ class PddH5Connector implements PlatformConnector {
   final PlatformAuthStore _authStore;
   /// 本地已落库包裹（用于读用户 [Package.pickedUpAt]，判定假完成不得 skip enrich）
   final List<Package> Function()? _getLocalPackages;
+  final bool Function()? _shouldForceRefetch;
   static const _ua =
       'Mozilla/5.0 (Linux; Android 14; 25102RKBEC Build/UP1A.231005.007) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
 
   PddH5Connector({
     PlatformAuthStore? authStore,
     List<Package> Function()? getLocalPackages,
+    bool Function()? shouldForceRefetch,
   })  : _authStore = authStore ?? PlatformAuthStore(),
-        _getLocalPackages = getLocalPackages;
+        _getLocalPackages = getLocalPackages,
+        _shouldForceRefetch = shouldForceRefetch;
 
   @override
   String get platformId => 'pdd';
@@ -142,6 +146,7 @@ class PddH5Connector implements PlatformConnector {
   /// 列表接口返回的最新轨迹未发生变化时，说明包裹没有新动态，直接复用缓存，无需再次深挖详情页。
   final Map<String, _TimelineCache> _timelineCache = {};
   int _cacheHits = 0;
+  DateTime? _cacheGrant;
 
   /// 上一次已写入 WebView 的 Cookie 串，用于避免每次同步重复写入
   String? _lastInjectedCookies;
@@ -314,6 +319,12 @@ class PddH5Connector implements PlatformConnector {
     _busy = true;
     _cancelled = false;
     _lastSyncSucceeded = false;
+    final grant = _authStore.getBoundTime('pdd');
+    if (grant != _cacheGrant) {
+      _timelineCache.clear();
+      _lastInjectedCookies = null;
+      _cacheGrant = grant;
+    }
     final alreadyExpiredAtStart = _authStore.isExpired('pdd');
     try {
       // P44-g+：免网络硬路径——列表/详情都拿不到时，也必须把 Hive 里的假 pickedUp
@@ -396,7 +407,8 @@ class PddH5Connector implements PlatformConnector {
           // 仅在动态 TTL 保护期内且时间轴节点完整、轨迹未变时复用缓存。
           // tip9：假完成不得吃「缓存里的 stale pickedUp」——会把启动自愈后的 transit 再抬回去。
           final cached = _timelineCache[orderSn];
-          final cacheUsable = cached != null &&
+          final cacheUsable = !(_shouldForceRefetch?.call() ?? false) &&
+              cached != null &&
               cached.timelineJson != null &&
               cached.isFresh() &&
               cached.nodeCount >= 3 &&
@@ -428,6 +440,10 @@ class PddH5Connector implements PlatformConnector {
             debugPrint('[PDD NewMode] P44 丢弃 stale pickedUp 缓存，强制 enrich: ${packageIdForLog('PDD_$orderSn')}');
           }
 
+          // Publish valid uncompleted rows before the serial detail WebView.
+          if (shouldShowOrder(parsed.package.status, local)) {
+            yield parsed.package;
+          }
           // 优先同步时间轴：在运（在途/派件）、已购买（待发货）、到货（待取件）
           pendingCodes[orderSn] = parsed.orderMeta;
           handledOrderSns.add(orderSn);
@@ -530,6 +546,7 @@ class PddH5Connector implements PlatformConnector {
   }
 
   Stream<Package> _enrichPending(Map<String, _PddOrder> pendingCodes) async* {
+    final grant = _authStore.getBoundTime('pdd');
     // ── 阶段 2：优先获取时间轴，并由软件引擎推导货物状态、稳定性与同步周期 ──
     try {
       await _controller?.clearCache();
@@ -631,6 +648,7 @@ class PddH5Connector implements PlatformConnector {
         debugPrint('[PDD NewMode] P44 coerce yield ${packageIdForLog('PDD_$orderSn')} ${derivedStatus.label} → ${yieldStatus.label}');
       }
 
+      if (grant != _authStore.getBoundTime('pdd') || _cancelled) return;
       _timelineCache[orderSn] = _TimelineCache(
         base.description,
         cachedTimeline,
@@ -1019,7 +1037,7 @@ class PddH5Connector implements PlatformConnector {
       }
     }
     var expressUrl = (expressBtn && expressBtn.typeValue && expressBtn.typeValue.url) || '';
-    
+
     return JSON.stringify({
       orderSn: d.orderSn || '',
       trackingNumber: d.trackingNumber || (expressInfo && expressInfo.trackingNumber) || '',

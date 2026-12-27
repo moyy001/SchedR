@@ -99,4 +99,3 @@ class AppRadius {
   static BorderRadius get mdAll => BorderRadius.circular(md);
   static BorderRadius get pillAll => BorderRadius.circular(pill);
 }
-

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://moyy001.github.io/SchedR-Pro/sitemap.xml

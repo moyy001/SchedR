@@ -1,5 +1,9 @@
 package com.aggapp.app.ui
 
+import com.schedule.rachelding.ui.common.lifeTouch
+
+import com.schedule.rachelding.ui.theme.LifeLook
+import com.schedule.rachelding.ui.theme.cds.CdsBrand
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -74,7 +78,7 @@ internal fun PickupDetailSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = CdsSurface.s2,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { CdsSheetHandle() },
     ) {
         SyncSystemBarIcons()
@@ -92,7 +96,7 @@ internal fun PickupDetailSheet(
             }
             item("product") {
                 Column(
-                    Modifier.fillMaxWidth().border(.6.dp, CdsBorder.normal, RoundedCornerShape(15.dp)).padding(12.dp),
+                    Modifier.fillMaxWidth().clip(LifeLook.inset).background(CdsSurface.s1).padding(12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ParcelImage(detail?.goodsImage.displayValue() ?: item.imageUrl, 46.dp)
@@ -134,9 +138,14 @@ internal fun PickupDetailSheet(
             when {
                 ui.detailLoading -> item("loading") { DetailSkeleton() }
                 tracks.isEmpty() -> item("empty") {
-                    Text(ui.detailError ?: "平台暂未提供物流轨迹", color = CdsText.secondary,
+                    val notice = when {
+                        item.shippingPhase == "pendingShipment" -> "等待商家发货，暂时没有物流轨迹"
+                        ui.loading -> "正在同步物流轨迹…"
+                        else -> ui.detailError ?: "平台暂未提供物流轨迹"
+                    }
+                    Text(notice, color = CdsText.secondary,
                         fontSize = 14.sp, lineHeight = 21.sp)
-                    if (waybill != null) {
+                    if (waybill != null && !ui.loading) {
                         Spacer(Modifier.height(12.dp))
                         OutlinedButton(onClick = onRetry) { Text("重试") }
                     }
@@ -185,7 +194,7 @@ private fun ReferenceRow(label: String, value: String, waybill: Boolean, copy: (
         Box(
             Modifier.heightIn(min = 40.dp).widthIn(min = 44.dp)
                 .semantics { contentDescription = "复制$role" }
-                .clickable(role = Role.Button, onClickLabel = "复制$role") { copy(value) },
+                .lifeTouch().clickable(role = Role.Button, onClickLabel = "复制$role") { copy(value) },
             contentAlignment = Alignment.Center,
         ) {
             Text("复制", Modifier.clip(RoundedCornerShape(7.dp)).background(CdsSurface.s2)
@@ -229,13 +238,13 @@ private fun PickupProof(
 ) {
     val context = LocalContext.current
     val blue = CdsBrand.ink
-    val panel = RoundedCornerShape(15.dp)
+    val panel = LifeLook.inset
     val code = pickupCode.pickupNumber()
     val station = stationName.displayValue()
     Spacer(Modifier.height(11.dp))
     Column(
         Modifier.fillMaxWidth().clip(panel)
-            .background(if (IsDark) Color(0xFF152B46) else Color(0xFFEDF5FF))
+            .background(CdsBrand.soft)
             .border(.9.dp, blue.copy(alpha = .25f), panel).padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
@@ -247,11 +256,11 @@ private fun PickupProof(
             Text(it, fontSize = 12.sp, lineHeight = 16.sp, color = CdsText.secondary)
         }
         if (contact != null) {
-            val pill = RoundedCornerShape(10.dp)
+            val pill = RoundedCornerShape(50)
             Row(
                 Modifier.fillMaxWidth().clip(pill).background(CdsSurface.s2)
                     .border(.8.dp, blue.copy(alpha = .30f), pill)
-                    .clickable(role = Role.Button, onClickLabel = "打开拨号盘") { openDialer(context, contact) }
+                    .lifeTouch().clickable(role = Role.Button, onClickLabel = "打开拨号盘") { openDialer(context, contact) }
                     .heightIn(min = 39.dp).padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

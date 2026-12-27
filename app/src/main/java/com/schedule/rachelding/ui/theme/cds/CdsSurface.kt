@@ -39,7 +39,7 @@ fun CdsSurface(
     radius: Dp = CdsRadius.panel,
     /** 是否叠阴影。贴身的卡片用 false，浮层用 true */
     shadow: Boolean = false,
-    hairline: Boolean = true,
+    hairline: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable BoxScope.() -> Unit,
 ) {

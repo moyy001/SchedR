@@ -8,13 +8,6 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlin.coroutines.resume
 
-/** 快递页分段（v1.0.10 三分区） */
-enum class ExpressTab(val label: String) {
-    WAIT("待取件"),
-    TRANSIT("运输中"),
-    PICKED("已完成"),
-}
-
 /** 快递页 UI 状态 */
 data class ExpressUiState(
     val loading: Boolean = false,
@@ -22,7 +15,6 @@ data class ExpressUiState(
     val stations: List<StationGroup> = emptyList(),   // 待取件（按驿站分组）
     val inTransit: List<StationGroup> = emptyList(),  // 运输中（IN_TRANSIT/UNKNOWN）
     val picked: List<StationGroup> = emptyList(),     // 已签收（PICKED/TIMEOUT + 手动标记「已取出」）
-    val tab: ExpressTab = ExpressTab.WAIT,
     val error: String? = null,
     // 详情弹窗（点击卡片懒加载）
     val detailFor: ExpressItem? = null,
@@ -58,24 +50,21 @@ class ExpressViewModel(context: Context) : ViewModel() {
         if (shown == null || !parcels.ready) board
         else if (current == null) board.copy(detailFor = null, detail = null)
         else if (current == shown) board
-        else board.copy(detailFor = current)
+        else board.copy(detailFor = current, detail = null, detailError = null)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ExpressUiState(loading = true))
 
     private var detailJob: Job? = null
     private var lookupJob: Job? = null
     private var scan: Job? = null
 
-    fun refresh(force: Boolean = false) {
-        if (ParclyEngine.state.value.startupError) ParclyEngine.enter(_context)
-        else ParclyEngine.sync(force)
+    fun refresh() {
+        ParclyEngine.refreshOrders(_context)
+        scanInbox()
+    }
+
+    fun scanInbox() {
         if (scan?.isActive != true) scan = viewModelScope.launch { scanSmsQuiet() }
     }
-
-    /** 切换分段（待取件/运输中/已签收） */
-    fun setTab(tab: ExpressTab) {
-        _ui.value = _ui.value.copy(tab = tab)
-    }
-
     // ============ 短信取件码（本地提取，数据仅存本机） ============
 
     /** 进入页面加载本地已提取的短信取件码 */
@@ -169,6 +158,7 @@ class ExpressViewModel(context: Context) : ViewModel() {
         detailJob = viewModelScope.launch {
             val detail = withTimeoutOrNull(if (force) 70_000L else 10_000L) {
                 val row = if (force) latest().packages[item.id] ?: source else source
+                if (!row.hasShipment) return@withTimeoutOrNull row.detail(null)
                 val raw = ask("tracks", row.id) as? List<*> ?: return@withTimeoutOrNull null
                 row.detail(raw)
             }

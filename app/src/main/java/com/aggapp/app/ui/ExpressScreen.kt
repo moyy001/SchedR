@@ -1,5 +1,8 @@
 package com.aggapp.app.ui
 
+import com.schedule.rachelding.ui.theme.cds.LifeIconAction
+
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -16,7 +19,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -28,9 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aggapp.app.ExpressSettings
@@ -56,20 +56,29 @@ fun ExpressScreen(
     val smsOn = ExpressSettings.smsEnabled(context)
     val permission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { granted -> if (granted) viewModel.refresh(force = true) }
+    ) { granted -> if (granted) viewModel.scanInbox() }
+
+    // LifecycleRegistry also sends ON_START when an already-started tab becomes visible.
+    // Dialogs, SMS results, list recomposition and detail sheets must not sync again.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(viewModel, lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_START) viewModel.refresh()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(viewModel, smsOn) {
         viewModel.loadSmsPickups()
         if (smsOn && !SmsCodeExtractor.hasReadSmsPermission(context)) {
             permission.launch(android.Manifest.permission.READ_SMS)
         }
-        viewModel.refresh()
     }
     PickupBoard(
         ui = ui,
-        onRefresh = { viewModel.refresh(force = true) },
+        onRefresh = viewModel::refresh,
         onSearch = { showLookup = true },
-        onTab = viewModel::setTab,
         onOpen = { viewModel.loadDetail(it) },
         onMessage = { messageId = it.id },
         onIdentity = onOpenPlatformCode,
@@ -85,6 +94,15 @@ fun ExpressScreen(
         }
     }
     ui.detailFor?.let { item ->
+        // The list can arrive before the timeline. Re-read only the local tracks
+        // when that in-progress sync ends, without starting another order pull.
+        var wasSyncing by remember(item.id) { mutableStateOf(false) }
+        LaunchedEffect(item, ui.loading) {
+            if ((wasSyncing && !ui.loading) ||
+                (!ui.loading && !ui.detailLoading && ui.detail == null && ui.detailError == null)
+            ) viewModel.loadDetail(item)
+            wasSyncing = ui.loading
+        }
         PickupDetailSheet(
             item = item,
             ui = ui,
@@ -153,7 +171,7 @@ private fun LookupSheet(ui: ExpressUiState, viewModel: ExpressViewModel, onDismi
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("运单号查询", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = CdsText.primary)
-                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "关闭查询", tint = CdsText.secondary) }
+                LifeIconAction(onClick = onDismiss) { Icon(Icons.Filled.Close, "关闭查询", tint = CdsText.secondary) }
             }
             Text("在已同步的订单中查找，未找到时会刷新已绑定的平台。", color = CdsText.secondary,
                 fontSize = CdsType.bodySm, modifier = Modifier.padding(bottom = CdsSpace.sm))

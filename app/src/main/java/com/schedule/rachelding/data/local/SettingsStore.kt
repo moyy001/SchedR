@@ -42,7 +42,7 @@ data class AppSettings(
     val classReminderAdvanceMinutes: Int = 20,
     val predictiveBack: Boolean = false,
     val themeMode: String = "system",
-    val styleMode: String = "lively",
+    val glassEnabled: Boolean = true,
     val widgetDarkMode: String = "system",
     val nickname: String = "",
     val weatherLat: Double = 0.0,
@@ -64,7 +64,7 @@ data class AppSettings(
     val fixedPreset: PeriodPreset? get() = PeriodPreset.ofName(periodPreset)
     val campusMode: Boolean get() = fixedPreset == null
     val maxPeriod: Int get() = fixedPreset?.times()?.size ?: if (semester.extraPair) EXTENDED_PERIODS else MANUAL_PERIODS
-    val presetName: String get() = fixedPreset?.label ?: "校园通用作息"
+    val presetName: String get() = fixedPreset?.label ?: "校园六节作息"
     val term: TermSpec get() = if (year > 0 && termNumber in 1..3) TermSpec(year, termNumber)
         else TermCalculator.autoTerm()
     private fun key(t: TermSpec) = "${t.xnm}/${t.term}"
@@ -104,7 +104,7 @@ private val key = stringPreferencesKey("school_v1")
 /** All edits are serialized in DataStore. Accounts never enter the timetable store. */
 class SettingsStore(context: Context) {
     private val store = context.applicationContext.campusStore
-    private fun decode(raw: String?): AppSettings = if (raw == null) AppSettings(campusGuideComplete = false, showWeekend = false) else try {
+    private fun decode(raw: String?): AppSettings = if (raw == null) ExampleCourses.fresh() else try {
         codec.decodeFromString<AppSettings>(raw)
     } catch (_: SerializationException) {
         // 损坏的备份不应导致首页在冷启动时崩溃。
@@ -121,7 +121,7 @@ class SettingsStore(context: Context) {
     }
 
     suspend fun setThemeMode(value: String) = update { it.copy(themeMode = value) }
-    suspend fun setStyleMode(value: String) = update { it.copy(styleMode = value) }
+    suspend fun setGlassEnabled(value: Boolean) = update { it.copy(glassEnabled = value) }
     suspend fun setWidgetDarkMode(value: String) = update { it.copy(widgetDarkMode = value) }
     suspend fun setPredictiveBack(value: Boolean) = update { it.copy(predictiveBack = value) }
 }

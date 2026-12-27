@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
+import 'platform/storage/parcel_scope.dart';
 import 'package:workmanager/workmanager.dart';
 import 'platform/storage/hive_adapters.dart';
 import 'core/debug/debug_trace.dart';
@@ -103,6 +104,22 @@ Future<void> main() async {
     debugPrint('WorkManager keep-alive task registered');
   });
 
+  // Cancel orphaned arrival + 24 h reminders left by the flat pre-105
+  // cache, including after process death during logout. Never display them.
+  await _guard('legacy reminders', () async {
+    final box = Hive.box<HivePackage>(kPackagesBox);
+    final sync = Hive.box('sync_history');
+    final scope = ParcelScope.current();
+    if (sync.get('notifications_scope') == scope.aliasKey) return;
+    for (final key in box.keys.toList()) {
+      final item = box.get(key);
+      if (item == null || scope.owns(item.platform, item.id, key)) continue;
+      if (item.status.isArrived || item.notifiedArrived) {
+        await NotificationAdapter().cancelNotification(key.toString());
+      }
+    }
+    await sync.put('notifications_scope', scope.aliasKey);
+  });
   DebugTrace.separator('MAIN: runApp');
   CampusHost(ProviderContainer()).start();
 }

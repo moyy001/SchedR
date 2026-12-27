@@ -7,22 +7,8 @@ import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
- * 底栏（Tab Bar）的可配置项。
- *
- * ── 为什么需要 ────────────────────────────────────────────────────
- * 底栏 4 个 tab 固定写死，用户既不能换顺序也不能隐藏不用的。
- * 这里让「顺序」和「显隐」变成用户可编辑的数据。
- *
- * ── 关键设计：id 与位置分离 ──────────────────────────────────────
- * 每个 tab 有稳定的 [TabId]，页面内容由 id 决定（`when(tab)` 分支不变）；
- * 用户调整的是 id 的**排列顺序**和**是否显示**。
- *
- *   这样 MainScaffold 里 `when (state.selectedTab)` 一行都不用改，
- *   也不会因为用户拖了一下就串页。
- *
- * ── 存储 ──────────────────────────────────────────────────────────
- * 单个 JSON 文件。
- * 只存 id 的排列，不存任何业务数据。
+ * Keep display order independent from stable route IDs.
+ * Only visibility and order are stored, never scan or account data.
  */
 @Serializable
 data class BottomBarConfig(
@@ -30,56 +16,45 @@ data class BottomBarConfig(
     val visible: List<String> = DEFAULT_VISIBLE,
     /** 被隐藏的 tab，保留原始顺序，供候选区展示 */
     val hidden: List<String> = emptyList(),
-    /**
-     * 配置结构版本。
-     *
-     * 0（缺省）= 改造前的存盘。加载时做一次「首页前移」迁移，
-     * 迁完置 1，之后不再动用户自己排好的顺序。
-     */
+    /** 旧存档可能没有 schema；缺省值必须仍然是 0。 */
     val schema: Int = 0,
 ) {
     companion object {
-        /**
-         * 原始 4 个 tab 的默认顺序（与 MainScaffold.TabDefs 对齐）。
-         *
-         * 「首页」（原日程）排在第一位：它是打开 App 第一眼要看的今日安排，
-         * 课表退到第二位，点一下就到，但不再抢占首屏。
-         */
+        const val CURRENT_SCHEMA = 2
         val DEFAULT_VISIBLE = listOf(
-            TabId.SCHEDULE, TabId.COURSE, TabId.EXPRESS, TabId.PROFILE,
-        )
-
-        /** 改造前的默认顺序，仅用于迁移判定 */
-        private val LEGACY_VISIBLE = listOf(
-            TabId.COURSE, TabId.SCHEDULE, TabId.EXPRESS, TabId.PROFILE,
+            TabId.SCHEDULE, TabId.COURSE, TabId.EXPRESS, TabId.LIFE, TabId.PROFILE,
         )
 
         /** 最少保留几个：只剩 1 个时底栏失去意义，也撑不满宽度 */
         const val MIN_VISIBLE = 2
     }
 
-    /**
-     * 一次性迁移：把「首页」挪到课表前面。
-     *
-     * 只交换相邻的这两个 id，其余顺序与显隐原样保留 ——
-     * 用户可能已经把 快递 藏了、把课程拖到第三位，不能整份重置。
-     * schema >= 1 时直接返回 this，改过的顺序不会被再次搬动。
-     */
+    /** v0: 首页前移。v1: 只加一次「生活」，不重置已隐藏的项和默认打开的页。 */
     fun migrated(): BottomBarConfig {
-        if (schema >= 1) return this
-        val i = visible.indexOf(TabId.SCHEDULE)
-        val j = visible.indexOf(TabId.COURSE)
-        val next = if (i >= 0 && j >= 0 && i > j) {
-            visible.toMutableList().also {
-                it.removeAt(i)
-                it.add(j, TabId.SCHEDULE)
+        if (schema >= CURRENT_SCHEMA) return this
+        val next = visible.toMutableList()
+        if (schema < 1) {
+            val home = next.indexOf(TabId.SCHEDULE)
+            val course = next.indexOf(TabId.COURSE)
+            if (course >= 0 && home > course) {
+                next.removeAt(home)
+                next.add(course, TabId.SCHEDULE)
             }
-        } else {
-            visible
         }
-        // 用户从没动过配置（与旧默认完全一致）时，顺手补上后来可能新增的默认项
-        val vis = if (visible == LEGACY_VISIBLE) DEFAULT_VISIBLE else next
-        return copy(visible = vis, schema = 1)
+        if (TabId.LIFE !in next && TabId.LIFE !in hidden) {
+            // 快递是浮层；若它排第一，不能让新页抢走原来的启动页。
+            val firstPage = next.indexOfFirst { it in TabId.ALL && it != TabId.EXPRESS }
+            val express = next.indexOf(TabId.EXPRESS)
+            val profile = next.indexOf(TabId.PROFILE)
+            val position = when {
+                firstPage == -1 -> return copy(visible = DEFAULT_VISIBLE, schema = CURRENT_SCHEMA)
+                express > firstPage -> express + 1
+                profile > firstPage -> profile
+                else -> next.size
+            }
+            next.add(position, TabId.LIFE)
+        }
+        return copy(visible = next, schema = CURRENT_SCHEMA)
     }
 
     /**
@@ -114,16 +89,19 @@ data class BottomBarConfig(
     fun isVisible(id: String): Boolean = id in visible
 }
 
-/** 底栏 tab 的稳定标识。增删 tab 时同步改这里与 MainScaffold.TabDefs。 */
+/** 底栏 tab 的稳定标识。增删 tab 时同步改这里与主界面的图标映射。 */
 object TabId {
     const val COURSE = "course"      // 课程（课表）
     const val SCHEDULE = "schedule"  // 日程
     const val EXPRESS = "express"        // 快递
     const val PROFILE = "profile"    // 我的
 
-    val ALL = listOf(COURSE, SCHEDULE, EXPRESS, PROFILE)
+    const val LIFE = "life"          // 生活
 
-    /** 展示名，与 MainScaffold.TabDefs 的 label 一致 */
+    // 稳定路由：0 课程、1 首页、2 快递浮层、3 我的、4 生活。只在末尾扩充。
+    val ALL = listOf(COURSE, SCHEDULE, EXPRESS, PROFILE, LIFE)
+
+    /** 展示名，由主界面和底栏编辑器共用 */
     fun label(id: String): String = when (id) {
         COURSE -> "课程"
         // 「日程」原本是今日时间轴，内容已经不止课程：天气、常用应用、今日安排都在这里，
@@ -131,6 +109,7 @@ object TabId {
         SCHEDULE -> "首页"
         EXPRESS -> "快递"
         PROFILE -> "我的"
+        LIFE -> "生活"
         else -> id
     }
 }
@@ -143,11 +122,11 @@ class BottomBarStore(context: Context) {
 
     @Synchronized
     fun load(): BottomBarConfig {
-        if (!file.exists()) return BottomBarConfig(schema = 1).sanitized()
+        if (!file.exists()) return BottomBarConfig(schema = BottomBarConfig.CURRENT_SCHEMA).sanitized()
         val loaded = runCatching {
             json.decodeFromString<BottomBarConfig>(file.readText())
-        }.getOrElse { BottomBarConfig(schema = 1) }
-        // 老配置先迁移（首页前移），再净化；迁移过就立刻落盘，下次不再算
+        }.getOrElse { BottomBarConfig(schema = BottomBarConfig.CURRENT_SCHEMA) }
+        // 旧版配置只迁移一次。之后的拖放、隐藏和还原均由用户决定。
         val fixed = loaded.migrated().sanitized()
         if (fixed != loaded) save(fixed)
         return fixed
@@ -155,7 +134,7 @@ class BottomBarStore(context: Context) {
 
     @Synchronized
     fun save(config: BottomBarConfig): BottomBarConfig {
-        val fixed = config.sanitized()
+        val fixed = config.copy(schema = maxOf(config.schema, BottomBarConfig.CURRENT_SCHEMA)).sanitized()
         runCatching {
             val tmp = File(file.parentFile, "${file.name}.tmp")
             tmp.writeText(json.encodeToString(fixed))

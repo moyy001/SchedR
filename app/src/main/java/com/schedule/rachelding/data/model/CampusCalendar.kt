@@ -90,9 +90,11 @@ data class CampusConfig(
         val change = exceptions[date.toString()] ?: DayOverride()
         val active = inTerm && !change.dayOff
         val runWeek = inTerm && runningWeek(week)
+        // 本学期第 17 周周一免早操，整周仍按跑操周的铃声上课。不要套用到以后学期。
+        val skipDrill = week == 17 && date == LocalDate.of(2026, 12, 14)
         return DayPlan(
             date, week, inTerm, runWeek,
-            active && runWeek && day in 1..5 && !change.cancelRun,
+            active && runWeek && day in 1..5 && !skipDrill && !change.cancelRun,
             active && firstYear && (day in 1..4 || day == 7) && !change.cancelStudy,
             change.dayOff, change.followDay.takeIf { it in 1..7 } ?: day,
             bells,

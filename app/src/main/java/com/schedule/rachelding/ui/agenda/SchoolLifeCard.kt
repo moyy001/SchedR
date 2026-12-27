@@ -1,5 +1,11 @@
 package com.schedule.rachelding.ui.agenda
 
+import com.schedule.rachelding.ui.common.lifeTouch
+
+import com.schedule.rachelding.ui.theme.LifeTile
+import com.schedule.rachelding.ui.theme.LifeLook
+import com.schedule.rachelding.ui.theme.FillSubtle
+import com.schedule.rachelding.ui.theme.InkDark
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,26 +17,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.schedule.rachelding.ui.theme.CardWhite
 import com.schedule.rachelding.ui.theme.InkMid
-import com.schedule.rachelding.ui.theme.IsDark
 import com.schedule.rachelding.ui.theme.cds.*
 
 @Composable
 internal fun SchoolLifeCard(info: LifeCard, onWake: () -> Unit, onPlan: () -> Unit) {
     val sleep = info.phase == LifePhase.SLEEP
-    val (start, end) = when (info.phase) {
-        LifePhase.SLEEP -> Color(0xFF252E58) to Color(0xFF52548C)
-        LifePhase.WAKE, LifePhase.READY, LifePhase.DRILL -> Color(0xFF145B77) to Color(0xFF247F8B)
-        LifePhase.NOON -> Color(0xFF26635D) to Color(0xFF377974)
-        LifePhase.EVENING, LifePhase.REST -> Color(0xFF3D497D) to Color(0xFF5F5695)
+    val tone = when (info.phase) {
+        LifePhase.SLEEP, LifePhase.EVENING -> LifeLook.violet
+        LifePhase.WAKE, LifePhase.NOON -> LifeLook.orange
+        LifePhase.READY, LifePhase.DRILL -> LifeLook.teal
+        LifePhase.REST -> LifeLook.blue
     }
     val icon = when (info.phase) {
         LifePhase.SLEEP -> CdsIcons.DarkMode
@@ -40,32 +42,28 @@ internal fun SchoolLifeCard(info: LifeCard, onWake: () -> Unit, onPlan: () -> Un
         LifePhase.EVENING, LifePhase.REST -> CdsIcons.NightsStay
     }
     val wakeShortcut = sleep || info.phase == LifePhase.WAKE || info.phase == LifePhase.REST
-    val bg = if (IsDark) listOf(lerp(start, Color.Black, .34f), lerp(end, Color.Black, .32f))
-        else listOf(start, end)
-    val shape = RoundedCornerShape(CdsRadius.composer)
-    val muted = Color.White.copy(alpha = .87f)
+    val muted = InkMid
     Column(
-        Modifier.fillMaxWidth().then(CdsShadow.md(shape)).clip(shape)
-            .background(Brush.linearGradient(bg))
-            .padding(horizontal = CdsLayout.cardPaddingLg, vertical = CdsLayout.cardPadding),
+        Modifier.fillMaxWidth().clip(LifeLook.panel).background(CardWhite).padding(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = if (sleep) Color(0xFFFFE6AA) else Color.White,
-                modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(CdsSpace.sm))
-            Text(info.label, color = muted, fontSize = CdsType.body, modifier = Modifier.weight(1f))
+            LifeTile(icon, tone, size = 34.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(info.label, color = InkDark, fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp, modifier = Modifier.weight(1f))
             Row(
-                Modifier.clip(CircleShape).background(Color.White.copy(alpha = .12f))
-                    .clickable(onClick = if (wakeShortcut) onWake else onPlan)
+                Modifier.clip(CircleShape).background(CdsBrand.soft)
+                    .lifeTouch().clickable(onClick = if (wakeShortcut) onWake else onPlan)
                     .padding(horizontal = CdsSpace.md, vertical = CdsSpace.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(if (wakeShortcut) "起床设置" else "查看作息", color = Color.White, fontSize = CdsType.bodySm)
-                Icon(CdsIcons.ChevronRight, contentDescription = null, tint = muted, modifier = Modifier.size(15.dp))
+                Text(if (wakeShortcut) "起床设置" else "查看作息", color = CdsBrand.onSoft,
+                    fontSize = CdsType.bodySm, fontWeight = FontWeight.SemiBold)
+                Icon(CdsIcons.ChevronRight, contentDescription = null, tint = CdsBrand.onSoft, modifier = Modifier.size(15.dp))
             }
         }
-        Spacer(Modifier.height(CdsSpace.xs))
-        Text(info.title, fontSize = 25.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Spacer(Modifier.height(16.dp))
+        Text(info.title, fontSize = 24.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold, color = InkDark)
         info.detail?.let {
             Spacer(Modifier.height(CdsSpace.xs))
             Text(it, fontSize = CdsType.body, lineHeight = 20.sp, color = muted)
@@ -73,20 +71,20 @@ internal fun SchoolLifeCard(info: LifeCard, onWake: () -> Unit, onPlan: () -> Un
         info.note?.let { note ->
             Spacer(Modifier.height(CdsSpace.md))
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(CdsRadius.lg))
-                    .background(Color.White.copy(alpha = .11f))
-                    .clickable(onClickLabel = "查看学校作息", onClick = onPlan)
+                Modifier.fillMaxWidth().clip(LifeLook.inset)
+                    .background(FillSubtle)
+                    .lifeTouch().clickable(onClickLabel = "查看学校作息", onClick = onPlan)
                     .padding(horizontal = CdsSpace.md, vertical = 10.dp),
             ) {
                 if (info.wakeLine != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(info.wakeLine, color = Color.White, fontSize = CdsType.body,
+                        Text(info.wakeLine, color = InkDark, fontSize = CdsType.body,
                             fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         info.status?.let { Text(it, color = muted, fontSize = CdsType.caption) }
                     }
                     Spacer(Modifier.height(CdsSpace.xs))
                 }
-                Text(note, color = Color.White, fontSize = CdsType.body, lineHeight = 21.sp)
+                Text(note, color = InkDark, fontSize = CdsType.body, lineHeight = 21.sp)
             }
         }
     }
@@ -96,10 +94,10 @@ internal fun SchoolLifeCard(info: LifeCard, onWake: () -> Unit, onPlan: () -> Un
 internal fun FinishedDayRow(open: Boolean, onToggle: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(CdsRadius.xxl)).background(CardWhite)
-            .clickable(onClick = onToggle).heightIn(min = 50.dp).padding(horizontal = CdsSpace.lg),
+            .lifeTouch().clickable(onClick = onToggle).heightIn(min = 58.dp).padding(horizontal = CdsSpace.lg),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(CdsIcons.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp), tint = InkMid)
+        LifeTile(CdsIcons.CheckCircle, LifeLook.green, size = 26.dp)
         Spacer(Modifier.width(CdsSpace.sm))
         Text("今日课程已结束", fontSize = CdsType.body, color = InkMid, modifier = Modifier.weight(1f))
         Text(if (open) "收起" else "查看课程", fontSize = CdsType.bodySm, color = CdsBrand.onSoft)

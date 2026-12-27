@@ -1,5 +1,6 @@
 package com.aggapp.app.ui
 
+import com.schedule.rachelding.ui.theme.LifeHeading
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,7 +25,7 @@ import com.schedule.rachelding.ui.theme.cds.CdsSurface
 import com.schedule.rachelding.ui.theme.cds.CdsText
 
 /** 底部液态玻璃栏占位：三页内容都要让出这么高，否则最后一张卡会被挡住。 */
-val AggBottomInset = 104.dp
+val AggBottomInset = 120.dp
 
 /**
  * 快递模块三页共用的骨架。
@@ -35,7 +36,7 @@ val AggBottomInset = 104.dp
  * ★ 头部格式统一：大标题 26sp 粗体 + 13sp 副标题 + 右侧操作位，
  *   颜色走 CDS 文字令牌，明暗自动翻转。
  *
- * ★ 入场动效用 SchedR 的 EmilMotion（0.96 → 1 缩放 + 淡入 + 上浮），
+ * ★ 入场动效用 SchedR-Pro 的 EmilMotion（0.96 → 1 缩放 + 淡入 + 上浮），
  *   和主 App 其它页面同一套手感。
  */
 @Composable
@@ -52,34 +53,12 @@ fun AggPage(
             .background(CdsSurface.s0)
             .statusBarsPadding(),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = CdsSpace.xl, end = CdsSpace.lg, top = CdsSpace.md, bottom = CdsSpace.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .emilEnter(enter, riseDp = 6f),
-            ) {
-                Text(
-                    title,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = CdsText.primary,
-                )
-                if (subtitle != null) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        subtitle,
-                        fontSize = 13.sp,
-                        color = CdsText.secondary,
-                    )
-                }
-            }
-            if (action != null) action()
-        }
+        LifeHeading(
+            title = title,
+            subtitle = subtitle,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 13.dp)
+                .emilEnter(enter, riseDp = 6f),
+        ) { action?.invoke() }
         content(PaddingValues(bottom = AggBottomInset))
     }
 }

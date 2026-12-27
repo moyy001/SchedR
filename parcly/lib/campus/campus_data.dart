@@ -1,4 +1,4 @@
-// SchedR Campus adaptation of Parcly v1.0.0+21 (GPL-3.0).
+// SchedR-Pro adaptation of Parcly v1.0.0+21 (GPL-3.0).
 // Only the fields required by the native package cards cross this interface.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,6 +12,7 @@ import '../core/models/platform_ids.dart';
 import '../platform/connectors/connector_manager.dart';
 import '../platform/keep_alive/keep_alive_controller.dart';
 import '../platform/storage/platform_auth_store.dart';
+import '../platform/sync/sync_history_manager.dart';
 import '../ui/providers/package_provider.dart';
 import '../ui/providers/pickup_point_alias_provider.dart';
 import '../ui/providers/platform_auth_status_provider.dart';
@@ -28,13 +29,30 @@ String campusPlatform(Package p) {
   return 'unknown';
 }
 
+// Legacy rows sometimes stored an order number or synthetic id as a
+// tracking number. Never offer that value for a carrier lookup.
+String campusTracking(Package p) {
+  final number = p.trackingNumber.trim();
+  if (number.isEmpty || number.contains('*')) return '';
+  if (!p.id.startsWith('CN_') &&
+      (number == p.displayOrderSn.trim() || p.id == 'JD_$number')) {
+    return '';
+  }
+  return number;
+}
+
 String? campusOrder(Package p) {
   // A platform must actually supply an order id. Synthetic DOM ids and
   // tracking numbers are not order numbers.
-  if (!RegExp(r'^(TB|PDD|JD|CN)_').hasMatch(p.id)) return null;
+  if (!RegExp(r'^(TB|PDD|JD)_').hasMatch(p.id)) return null;
   final order = p.displayOrderSn.trim();
-  return order.isEmpty || order == p.trackingNumber.trim() ||
-      !RegExp(r'^[0-9][0-9-]{4,39}$').hasMatch(order) ? null : order;
+  return order.isEmpty ||
+          (p.id.startsWith('PDD_') &&
+              order == p.trackingNumber.trim() &&
+              !order.contains('-')) ||
+          !RegExp(r'^[0-9][0-9-]{4,39}$').hasMatch(order)
+      ? null
+      : order;
 }
 
 Fields campusItem(Package p, String segment, {String? group}) => {
@@ -45,24 +63,30 @@ Fields campusItem(Package p, String segment, {String? group}) => {
       'label': p.status.label,
       'station': group ?? p.stationName,
       'place': p.displayLocation,
-      'tracking': p.trackingNumber,
+      'tracking': campusTracking(p),
       'orderNo': campusOrder(p),
       'code': p.pickupCode,
       'title': (p.goodsName ?? '').trim().isEmpty ? p.description : p.goodsName,
       'image': p.goodsImageUrl,
-      'courier': p.effectiveCourier.displayName,
+      'courier': p.courier == CourierType.other && campusTracking(p).isEmpty
+          ? ''
+          : p.effectiveCourier.displayName,
       'arrived': p.arrivedAt?.millisecondsSinceEpoch,
     };
 
-List<Fields> campusCards(ProviderContainer ref) => [
-      for (final group in ref.read(groupedPendingPackagesProvider))
-        for (final p in group.packages)
-          campusItem(p, 'wait', group: group.name),
-      for (final p in ref.read(inTransitPackagesProvider))
-        campusItem(p, 'transit'),
-      for (final p in ref.read(completedPackagesProvider))
-        campusItem(p, 'finished'),
-    ];
+List<Fields> campusCards(ProviderContainer ref, {bool scoped = false}) {
+  final packages = ref.read(packageListProvider.notifier);
+  Fields card(Package p, String bucket, {String? group}) => {
+        ...campusItem(p, bucket, group: group),
+        if (scoped) 'id': packages.actionKey(p),
+      };
+  return [
+    for (final group in ref.read(groupedPendingPackagesProvider))
+      for (final p in group.packages) card(p, 'wait', group: group.name),
+    for (final p in ref.read(inTransitPackagesProvider)) card(p, 'transit'),
+    for (final p in ref.read(completedPackagesProvider)) card(p, 'finished'),
+  ];
+}
 
 List<Fields> campusTracks(Package p) => [
       for (final node in timelineForDisplay(p.rawTimelineJson))
@@ -121,11 +145,15 @@ Fields campusSnapshot(ProviderContainer ref) {
           'id': id,
           'state': ref.read(platformAuthStatusProvider(id)).name,
           'boundAt': store.getBoundTime(id)?.millisecondsSinceEpoch,
+          'lastSuccess': SyncHistoryManager()
+              .getPlatformLastSync(id)
+              ?.millisecondsSinceEpoch,
+          'outcome': manager.outcomeFor(id),
         },
     ],
     'syncing': ref.read(syncStateProvider),
     'hasIssue': manager.lastIssue?.isNotEmpty == true,
-    'packages': campusCards(ref),
+    'packages': campusCards(ref, scoped: true),
     'points': rawNames,
     'aliases': ref.read(pickupPointAliasesProvider),
     'removed': store.getBlacklist().length,

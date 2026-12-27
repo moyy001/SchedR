@@ -29,6 +29,13 @@ class ClassNoticeBootReceiver : BroadcastReceiver() {
                 val app = context.applicationContext
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     try {
+                        // Recover interrupted legacy upgrades only, never rewrite the
+                        // launcher as part of app lifecycle or ordinary boot.
+                        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                            runCatching {
+                                com.schedule.rachelding.data.local.LauncherAccess.onUpgraded(app)
+                            }
+                        }
                         runCatching { ClassLiveScheduler.syncNow(app) }
                     } catch (_: Throwable) {
                     } finally {

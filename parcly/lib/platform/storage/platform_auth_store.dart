@@ -4,6 +4,8 @@
 /// 主密钥不可导出且不随备份迁移；加密不可用时拒绝保存登录信息。
 library;
 
+import 'dart:async';
+import '../../core/models/platform_ids.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive/hive.dart';
@@ -24,6 +26,22 @@ final platformAuthStoreProvider = Provider<PlatformAuthStore>((ref) {
 
 class PlatformAuthStore {
   static const String _boxName = kPlatformAuthBox;
+  static final _changes = StreamController<String>.broadcast(sync: true);
+  static Stream<String> get changes => _changes.stream;
+
+  // A refresh response that started before a login change must be ignored.
+  static final Object _syncGrant = Object();
+  static Future<T> inGrant<T>(String platform, DateTime? grant,
+      Future<T> Function() work) => runZoned(work,
+          zoneValues: {_syncGrant: (platform, grant)});
+
+  bool _stillCurrent(String platform) {
+    final context = Zone.current[_syncGrant];
+    if (context is! (String, DateTime?)) return true;
+    return context.$1 == platform && context.$2 != null &&
+        context.$2 == getBoundTime(platform);
+  }
+
 
   Box? _box;
 
@@ -175,12 +193,23 @@ class PlatformAuthStore {
     final box = _safeBox;
     if (box == null) return;
     final p = platform.toLowerCase();
-    await box.put(_cookieKey(p), await _encrypt(cookies));
+    final encrypted = await _encrypt(cookies);
+    final old = box.get('${p}_grant_sequence') as int? ??
+        box.get('${p}_updated_at') as int? ?? 0;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final grant = now > old ? now : old + 1;
+    // Commit the credential and scope together. Keep the sequence across
+    // unbinds to prevent collisions if the device clock is moved backwards.
+    await box.putAll({
+      _cookieKey(p): encrypted,
+      '${p}_updated_at': grant,
+      '${p}_grant_sequence': grant,
+      '${p}_entry_url': null,
+    });
+    if (getBoundTime(p)?.millisecondsSinceEpoch != grant) return;
     _plainCache[p] = cookies;
-    await box.put(
-      '${p}_updated_at',
-      DateTime.now().millisecondsSinceEpoch,
-    );
+    _blacklistLoaded = false;
+    _changes.add(p);
     // 重新绑定时清除旧的失效标记与保活失败/去重/闸门状态
     await setExpired(p, false);
     final keepAlive = KeepAliveStore();
@@ -200,8 +229,12 @@ class PlatformAuthStore {
     final box = _safeBox;
     if (box == null) return;
     final p = platform.toLowerCase();
-    await box.put(_cookieKey(p), await _encrypt(cookies));
-    _plainCache[p] = cookies;
+    final grant = getBoundTime(p);
+    if (grant == null || !isBound(p) || !_stillCurrent(p)) return;
+    final encrypted = await _encrypt(cookies);
+    if (grant != getBoundTime(p) || !_stillCurrent(p)) return;
+    await box.put(_cookieKey(p), encrypted);
+    if (grant == getBoundTime(p)) _plainCache[p] = cookies;
   }
 
   /// 令牌写回串行化：并发详情请求会同时收到 Set-Cookie 轮换，
@@ -251,8 +284,7 @@ class PlatformAuthStore {
               (m) => '${m[1]}_m_h5_tk_enc=$tokenEnc')
           : '$merged; _m_h5_tk_enc=$tokenEnc';
     }
-    await box.put(_cookieKey(p), await _encrypt(merged));
-    _plainCache[p] = merged;
+    await refreshCookiesInPlace(p, merged);
   }
 
   /// 标记/清除登录失效状态（以时间戳形式存储，避免布尔标记被其它写入路径覆盖）
@@ -260,6 +292,7 @@ class PlatformAuthStore {
     await _ensureInit();
     final box = _safeBox;
     if (box == null) return;
+    if (!_stillCurrent(platform.toLowerCase())) return;
     final key = '${platform.toLowerCase()}_expired_at';
     if (expired) {
       await box.put(key, DateTime.now().millisecondsSinceEpoch);
@@ -298,11 +331,12 @@ class PlatformAuthStore {
     final p = platform.toLowerCase();
     _plainCache.remove(p);
     if (box != null) {
-      await box.delete(_cookieKey(p));
-      await box.delete('${p}_updated_at');
-      await box.delete('${p}_entry_url');
-      await box.delete('${p}_expired_at');
+      await box.deleteAll([_cookieKey(p), '${p}_updated_at',
+        '${p}_entry_url', '${p}_expired_at']);
     }
+    _plainCache.remove(p);
+    _blacklistLoaded = false;
+    _changes.add(p);
     // 同时清掉保活调度状态与 worker 标记，避免重新绑定时继承旧的闸门与失败计数
     final keepAlive = KeepAliveStore();
     await keepAlive.setNext(p, null);
@@ -335,18 +369,29 @@ class PlatformAuthStore {
   }
 
   // ── 已删除/已忽略包裹黑名单（防重新同步时死灰复燃） ──
-  static const String _kBlacklistKey = 'deleted_package_blacklist_v1';
+  static const String _kBlacklistKey = 'deleted_package_blacklist_v2';
+  String? _blockPrefix(String id) {
+    final source = id.startsWith('JD_') ? 'jd' : id.startsWith('PDD_') ? 'pdd'
+        : id.startsWith('TB_') || id.startsWith('CN_') ? 'taobao' : null;
+    if (source == null || !isBound(source)) return null;
+    final epoch = getBoundTime(source)?.millisecondsSinceEpoch;
+    return epoch == null ? null : '$source:$epoch:';
+  }
   static final Set<String> _blacklistCache = <String>{};
   static bool _blacklistLoaded = false;
 
   void _ensureBlacklistLoaded() {
     if (_blacklistLoaded) return;
+    _blacklistCache.clear();
     try {
       final box = _safeBox;
       if (box != null && box.isOpen) {
         final list = box.get(_kBlacklistKey);
         if (list is List) {
-          _blacklistCache.addAll(list.map((e) => e.toString()));
+          final prefixes = [for (final p in kPlatformIds)
+            if (isBound(p)) '$p:${getBoundTime(p)?.millisecondsSinceEpoch}:'];
+          _blacklistCache.addAll(list.whereType<String>().where((s) =>
+              prefixes.any((prefix) => s.startsWith(prefix))));
         }
         _blacklistLoaded = true;
       }
@@ -358,11 +403,13 @@ class PlatformAuthStore {
   /// 将已删除包裹的 ID 与有效单号加入黑名单
   void addToBlacklist(String id, {String? trackingNumber}) {
     _ensureBlacklistLoaded();
+    final ns = _blockPrefix(id.trim());
+    if (ns == null) return;
     final cleanId = id.trim();
-    if (cleanId.isNotEmpty) _blacklistCache.add(cleanId);
+    if (cleanId.isNotEmpty) _blacklistCache.add(ns + cleanId);
     final cleanTracking = trackingNumber?.trim();
     if (cleanTracking != null && cleanTracking.isNotEmpty && !cleanTracking.contains('-')) {
-      _blacklistCache.add(cleanTracking);
+      _blacklistCache.add(ns + cleanTracking);
     }
     _saveBlacklist();
   }
@@ -370,9 +417,11 @@ class PlatformAuthStore {
   /// 移除黑名单记录（用户主动重新添加或恢复时使用）
   void removeFromBlacklist(String id, {String? trackingNumber}) {
     _ensureBlacklistLoaded();
-    _blacklistCache.remove(id.trim());
+    final ns = _blockPrefix(id.trim());
+    if (ns == null) return;
+    _blacklistCache.remove(ns + id.trim());
     if (trackingNumber != null) {
-      _blacklistCache.remove(trackingNumber.trim());
+      _blacklistCache.remove(ns + trackingNumber.trim());
     }
     _saveBlacklist();
   }
@@ -380,10 +429,12 @@ class PlatformAuthStore {
   /// 检查包裹 ID 或运单号是否在黑名单中
   bool isBlacklisted(String id, {String? trackingNumber}) {
     _ensureBlacklistLoaded();
+    final ns = _blockPrefix(id.trim());
+    if (ns == null) return false;
     final cleanId = id.trim();
-    if (cleanId.isNotEmpty && _blacklistCache.contains(cleanId)) return true;
+    if (cleanId.isNotEmpty && _blacklistCache.contains(ns + cleanId)) return true;
     final cleanTracking = trackingNumber?.trim();
-    if (cleanTracking != null && cleanTracking.isNotEmpty && _blacklistCache.contains(cleanTracking)) {
+    if (cleanTracking != null && cleanTracking.isNotEmpty && _blacklistCache.contains(ns + cleanTracking)) {
       return true;
     }
     return false;

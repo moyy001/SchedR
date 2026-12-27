@@ -1,5 +1,7 @@
 package com.schedule.rachelding.ui.schedule
 
+import com.schedule.rachelding.ui.common.lifeTouch
+
 import androidx.compose.foundation.background
 import com.schedule.rachelding.ui.theme.cds.CdsIcons
 import com.schedule.rachelding.ui.theme.cds.CdsRadius
@@ -349,7 +351,7 @@ fun ArrangeTopBar(linked: Boolean, onExit: () -> Unit) {
             modifier = Modifier
                 .clip(RoundedCornerShape(CdsRadius.panel))
                 .background(Color.White.copy(alpha = 0.20f))
-                .clickable(onClick = onExit)
+                .lifeTouch().clickable(onClick = onExit)
                 .padding(horizontal = CdsSpace.sm, vertical = CdsSpace.xs),
         )
     }
@@ -424,7 +426,7 @@ fun ArrangePanel(
                 modifier = Modifier
                     .clip(RoundedCornerShape(CdsRadius.panel))
                     .background(BrandGreen.copy(alpha = 0.10f))
-                    .clickable { state.addSlot() }
+                    .lifeTouch().clickable { state.addSlot() }
                     .padding(horizontal = CdsSpace.sm, vertical = CdsSpace.xs)
             ) {
                 Icon(CdsIcons.Add, null, tint = BrandGreen, modifier = Modifier.size(13.dp))
@@ -450,7 +452,7 @@ fun ArrangePanel(
                         modifier = Modifier
                             .clip(RoundedCornerShape(CdsRadius.lg))
                             .background(if (on) BrandGreen else GlassControlColor)
-                            .clickable { state.activeIndex = index }
+                            .lifeTouch().clickable { state.activeIndex = index }
                             .padding(start = CdsSpace.sm, end = CdsSpace.hairline, top = CdsSpace.xs, bottom = CdsSpace.xs)
                     ) {
                         Text(
@@ -465,7 +467,7 @@ fun ArrangePanel(
                             Modifier
                                 .size(16.dp)
                                 .clip(CircleShape)
-                                .clickable { state.removeSlot(index) },
+                                .lifeTouch().clickable { state.removeSlot(index) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -508,7 +510,7 @@ fun ArrangePanel(
                     color = com.schedule.rachelding.ui.theme.cds.CdsRole.danger,
                     modifier = Modifier
                         .clip(RoundedCornerShape(CdsRadius.lg))
-                        .clickable { state.findFreeForActive() }
+                        .lifeTouch().clickable { state.findFreeForActive() }
                         .padding(horizontal = CdsSpace.sm, vertical = CdsSpace.hairline),
                 )
             }
@@ -633,7 +635,7 @@ fun ArrangePanel(
                                     .height(26.dp)
                                     .clip(RoundedCornerShape(CdsRadius.lg))
                                     .background(if (on) BrandGreen else GlassControlColor)
-                                    .clickable { state.pickWeek(w) },
+                                    .lifeTouch().clickable { state.pickWeek(w) },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -663,7 +665,7 @@ fun ArrangePanel(
                 modifier = Modifier
                     .clip(RoundedCornerShape(CdsRadius.xl))
                     .background(GlassControlColor)
-                    .clickable(onClick = onCancel)
+                    .lifeTouch().clickable(onClick = onCancel)
                     .padding(horizontal = CdsSpace.lg, vertical = CdsSpace.sm),
             )
             Spacer(Modifier.width(CdsSpace.sm))
@@ -674,7 +676,7 @@ fun ArrangePanel(
                     .weight(1f)
                     .clip(RoundedCornerShape(CdsRadius.xl))
                     .background(if (valid) BrandGreen else GlassControlColor)
-                    .clickable(enabled = valid) { onSave() }
+                    .lifeTouch(valid).clickable(enabled = valid) { onSave() }
                     .padding(vertical = CdsSpace.sm)
             ) {
                 Icon(
@@ -747,7 +749,7 @@ private fun ArrangeChip(text: String, on: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .clip(RoundedCornerShape(CdsRadius.panel))
             .background(if (on) BrandGreen else GlassControlColor)
-            .clickable(onClick = onClick)
+            .lifeTouch().clickable(onClick = onClick)
             .padding(horizontal = CdsSpace.sm, vertical = CdsSpace.xs),
     )
 }

@@ -1,7 +1,15 @@
 package com.schedule.rachelding.ui
 
+import com.schedule.rachelding.ui.theme.SageBg
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
+import com.schedule.rachelding.ui.common.rememberCampusBarBackdrop
+import ui.feice.mochi.effect.glass.mochiBackdropSource
 import com.schedule.rachelding.ui.theme.cds.CdsIcons
-import com.schedule.rachelding.ui.theme.cds.CdsSpace
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -25,10 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.PointerEventPass
-import kotlinx.coroutines.flow.MutableStateFlow
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.getValue
 import com.schedule.rachelding.ui.common.GlassTabBar
 import androidx.compose.runtime.mutableStateOf
@@ -44,8 +48,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.schedule.rachelding.ui.glass.GlassElevation
-import com.schedule.rachelding.ui.glass.liquidGlassSurface
 import com.schedule.rachelding.ui.profile.ProfileScreen
 import com.schedule.rachelding.ui.navigation.LocalPredictiveBack
 import com.schedule.rachelding.ui.navigation.RetainedTabs
@@ -53,61 +55,28 @@ import com.schedule.rachelding.ui.schedule.ScheduleScreen
 import com.schedule.rachelding.data.local.BottomBarConfig
 import com.schedule.rachelding.data.local.TabId
 import com.schedule.rachelding.ui.theme.InkGray
-import com.schedule.rachelding.ui.theme.BarScrim
 import com.schedule.rachelding.ui.theme.appBackground
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.shapes.Capsule
 
-/**
- * tab id → (图标, 名称)。
- *
- * 与 [com.schedule.rachelding.data.local.TabId] 一一对应：
- * id 决定页面内容，顺序与显隐由 BottomBarConfig 决定，
- * 所以这里只做「查定义」，不再承担排序职责。
- */
-private val TabDefs: Map<Int, Pair<ImageVector, String>> = mapOf(
-    0 to (CdsIcons.CalendarMonth to "课程"),
-    // 日程用 Schedule（表盘 + 指针），与「课程」的 CalendarMonth（日历格子）在轮廓上
-    // 区分明显；之前用的 EventNote 也是带横线的纸面，缩小到 22dp 后和日历几乎一样。
-    1 to (CdsIcons.Schedule to "首页"),
-    2 to (CdsIcons.Inventory2 to "快递"),
-    3 to (CdsIcons.Person to "我的"),
-)
-
-/** tab id 与 BottomBarConfig 里字符串 id 的映射（同一套语义，两处表示） */
-private val TAB_ID_BY_INDEX = listOf(
-    TabId.COURSE, TabId.SCHEDULE, TabId.EXPRESS, TabId.PROFILE,
-)
-
-private fun indexOfTabId(id: String): Int = TAB_ID_BY_INDEX.indexOf(id).takeIf { it >= 0 } ?: 0
-
-/**
- * 把用户配置解析成实际要渲染的 tab 列表。
- *
- * 返回的每一项是 (tab id, 图标, 名称)，
- * **顺序即渲染顺序**，长度即底栏档位数。
- */
-private fun resolveTabs(config: BottomBarConfig): List<Triple<Int, ImageVector, String>> {
-    val out = ArrayList<Triple<Int, ImageVector, String>>(config.visible.size)
-    for (id in config.visible) {
-        val idx = indexOfTabId(id)
-        val def = TabDefs[idx] ?: continue
-        out.add(Triple(idx, def.first, def.second))
-    }
-    if (out.isEmpty()) {
-        // 兜底：配置全空时回到默认 4 个，绝不让底栏消失
-        for (entry in TabDefs.entries.sortedBy { it.key }) {
-            out.add(Triple(entry.key, entry.value.first, entry.value.second))
-        }
-    }
-    return out
+// 主底栏和排序预览共用图标、名称及稳定 id；显示顺序不决定路由。
+internal fun campusTabIcon(id: String): ImageVector = when (id) {
+    TabId.COURSE -> CdsIcons.CalendarMonth
+    TabId.SCHEDULE -> CdsIcons.Schedule
+    TabId.EXPRESS -> CdsIcons.Inventory2
+    TabId.LIFE -> CdsIcons.Widgets
+    else -> CdsIcons.Person
 }
+
+private fun resolveTabs(config: BottomBarConfig): List<Triple<Int, ImageVector, String>> =
+    config.visible.ifEmpty { BottomBarConfig.DEFAULT_VISIBLE }.mapNotNull { id ->
+        val index = TabId.ALL.indexOf(id)
+        if (index < 0) null else Triple(index, campusTabIcon(id), TabId.label(id))
+    }
 
 /** 画布排课模式开关：开启时底栏让位，把底部空间还给排课表单 */
 val LocalArrangeMode = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 
-/** 主框架：内容 + 悬浮液态玻璃底栏（backdrop 实时折射课程内容） */
+/** 主框架：悬浮底栏和工具抽屉共用稳定的路由顺序 */
 @Composable
 fun MainScaffold(viewModel: MainViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -121,7 +90,6 @@ fun MainScaffold(viewModel: MainViewModel) {
     val tabStateHolder = rememberSaveableStateHolder()
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(route.selectedTab, route.expressTab) { focusManager.clearFocus(force = true) }
-    val backdrop = rememberLayerBackdrop()
     // 画布排课模式：底栏让位，否则会压住底部的排课表单（demo 也是这么处理的）
     var arrangeActive by remember { mutableStateOf(false) }
 
@@ -188,18 +156,11 @@ fun MainScaffold(viewModel: MainViewModel) {
     //     越过展开阈值    → CONFIRM          中重，明确「成了」
     //     面板展开完成    → SEGMENT_TICK     轻，落位结束
     //     甩动关闭 / 上滑开 → GESTURE_START  重，动作起点
-    //
-    //   ★ 荣耀/华为 ROM 的坑：Compose 的 HapticFeedbackType.TextHandleMove
-    //     会被归类成「文本光标移动」而静默忽略，所以全部走
-    //     View.performHapticFeedback + FLAG_IGNORE_GLOBAL_SETTING
-    //     （与 MainScaffold 底栏、StudyScreen 保持同一套）。
+    // Respect system haptic feedback.
     val hapticView = androidx.compose.ui.platform.LocalView.current
     val hapticOf: (Int) -> Unit = { kind ->
         runCatching {
-            hapticView.performHapticFeedback(
-                kind,
-                android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING,
-            )
+            hapticView.performHapticFeedback(kind)
         }
         Unit
     }
@@ -208,13 +169,14 @@ fun MainScaffold(viewModel: MainViewModel) {
 
     // ── 上滑工具栏
     //
-    //   ★ 条目集合和「常用应用」相同：可选工具都是 QuickAppId.ALL，
+    //   ★ 工具栏使用 QuickAppId.ALL，首页从候选中去掉扫码，
     //     图标、文案、点击动作同一套（sheetItemOf / quickAction）。
     //   ★ 但**不是同步的设置**：留哪几个、什么顺序各存一份
     //     （quick_apps.json / sheet_tools.json），改一边不会动另一边。
     val sheetToolStore = remember { com.schedule.rachelding.data.local.SheetToolsStore(context) }
     var sheetIds by remember { mutableStateOf(sheetToolStore.load().ids) }
     var sheetEditing by remember { mutableStateOf(false) }
+    var scanOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     /** 常用应用 id → 动作。首页宫格与上滑工具栏共用，不再各写一份 */
     val quickAction: (String) -> Unit = { id ->
@@ -225,6 +187,11 @@ fun MainScaffold(viewModel: MainViewModel) {
             Q.EXPRESS -> viewModel.openExpress()
             Q.IDENTITY -> viewModel.openExpress(0)
             Q.PROFILE -> viewModel.setTab(3)
+            Q.SCAN -> {
+                sheetEditing = false
+                sheetOpen = false
+                scanOpen = true
+            }
         }
     }
     /** id → 面板格子。图标直接复用首页宫格那套 iconOf，两处长得一模一样 */
@@ -235,6 +202,7 @@ fun MainScaffold(viewModel: MainViewModel) {
             Q.CALENDAR -> "查看作息与临时调整"
             Q.EXPRESS -> "身份码 · 包裹动态 · 取件码"
             Q.IDENTITY -> "出示快递身份码"
+            Q.SCAN -> "扫描胖乖生活设备码"
             else -> "个人资料与设置"
         }
         SheetItem(
@@ -264,51 +232,53 @@ fun MainScaffold(viewModel: MainViewModel) {
         }
     }
 
-    val covered = route.expressTab != null
-    val previewAllowed = !sheetOpen && !covered && state.calendarRequest == null
-    val touching = remember { MutableStateFlow(false) }
+    // Both full-screen destinations are same-task, non-exported Activities. Let the
+    // system animate BOTH windows, including gesture cancellation and returning.
+    // Keep the original tab and bar in place underneath, without a second fade.
+    val barBackdrop = rememberCampusBarBackdrop(SageBg)
+    val host = LocalLifecycleOwner.current
+    var visiting by remember { mutableStateOf<Int?>(null) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { visiting = null }
+    LaunchedEffect(host, route.expressTab) {
+        val target = route.expressTab ?: return@LaunchedEffect
+        host.lifecycle.withResumed {
+            if (viewModel.navigation.value.expressTab == target) {
+                viewModel.closeExpress()
+                visiting = TabId.ALL.indexOf(TabId.EXPRESS)
+                com.aggapp.app.ui.MainActivity.open(context, target)
+            }
+        }
+    }
+    val covered = visiting != null || route.expressTab != null
+    val previewAllowed = !sheetOpen && !scanOpen && !covered && state.calendarRequest == null
     Box(
         Modifier
             .fillMaxSize()
             .then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)
-            // Observe only: never consume a gesture from the lens, list or screen.
-            .pointerInput(touching) {
-                try {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            touching.value = event.changes.any { it.pressed }
-                        }
-                    }
-                } finally { touching.value = false }
-            }
             .background(appBackground())
     ) {
-        // 内容注册为玻璃折射源：底栏实时折射滚动的课程卡片
-        Box(
-            Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop)
-        ) {
+        // 玻璃只看当前可见页面，不捕获自身或工具抽屉。
+        Box(Modifier.fillMaxSize().mochiBackdropSource(if (covered || arrangeActive) null else barBackdrop)) {
             RetainedTabs(
                 selected = route.selectedTab,
                 covered = covered,
-                mayPrepareCourses = previewAllowed && TabId.COURSE in bottomBarConfig.visible,
-                touching = touching,
             ) { tab ->
                 tabStateHolder.SaveableStateProvider(tab) {
                     CompositionLocalProvider(
                         LocalPredictiveBack provides state.settings.predictiveBack,
                         LocalArrangeMode provides { on: Boolean -> arrangeActive = on },
                     ) {
-                        when (tab) {
-                            1 -> com.schedule.rachelding.ui.agenda.AgendaScreen(
+                        when (TabId.ALL.getOrNull(tab)) {
+                            TabId.SCHEDULE -> com.schedule.rachelding.ui.agenda.AgendaScreen(
                                 viewModel = viewModel,
                                 // 常用应用的动作统一在 quickAction 里解释，工具栏共用同一个
                                 onQuickAction = quickAction,
                                 canShowPreview = previewAllowed,
                             )
-                            3 -> ProfileScreen(viewModel)
+                            TabId.PROFILE -> ProfileScreen(viewModel)
+                            TabId.LIFE -> com.schedule.rachelding.ui.life.LifeScreen(
+                                onScan = { quickAction(com.schedule.rachelding.data.local.QuickAppId.SCAN) },
+                            )
                             else -> ScheduleScreen(viewModel)
                         }
                     }
@@ -318,7 +288,7 @@ fun MainScaffold(viewModel: MainViewModel) {
 
         // 排课模式收起底栏：底部整块让给排课表单，避免两张卡叠在一起
         androidx.compose.animation.AnimatedVisibility(
-            visible = !arrangeActive && !covered,
+            visible = !arrangeActive,
             enter = fadeIn(tween(com.schedule.rachelding.ui.theme.cds.CdsMotion.durSnap)),
             exit = fadeOut(tween(com.schedule.rachelding.ui.theme.cds.CdsMotion.durSnap)),
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -326,42 +296,34 @@ fun MainScaffold(viewModel: MainViewModel) {
             Box {
                 GlassTabBar(
                     tabs = tabs,
-                    selectedId = if (route.expressTab != null) 2 else route.selectedTab,
-                    onTabSelected = viewModel::setTab,
-                    backdrop = backdrop,
+                    backdrop = barBackdrop,
+                    selectedId = visiting ?: route.selectedTab,
+                    onTabSelected = { selected ->
+                        if (!covered && host.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                            if (TabId.ALL.getOrNull(selected) == TabId.LIFE &&
+                                com.schedule.rachelding.ui.life.LifeEntry.open(context)
+                            ) visiting = selected else viewModel.setTab(selected)
+                        }
+                    },
+                    transientId = TabId.ALL.indexOf(TabId.LIFE),
                     modifier = Modifier
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = if (tabs.size > 3) 0.dp else 8.dp)
+                        .padding(top = 28.dp)
                         .navigationBarsPadding()
-                        .padding(bottom = CdsSpace.sm),
+                        .padding(bottom = 12.dp),
                 )
 
-                // ★ 底栏中央上滑把手。
-                //
-                //   底栏 4 个 tab 已经占满宽度，再加功能只能缩图标或做二级菜单。
-                //   这里在中央叠一个很小的把手，**上滑**弹出功能抽屉。
-                //
-                //   注意是上滑不是点击：用 draggable 记录纵向位移，
-                //   累计上滑超过阈值才展开（同时点一下也能开，作为兜底）。
+                // 上滑或点按小横线，打开工具抽屉；拖动时不再叠加第二层折射。
                 Box(
                     Modifier
                         .align(Alignment.TopCenter)
                         // ★ offset 用 handleLift 驱动，让把手真的跟着手指上移。
                         //   原来只用 draggable 累加数值、但没把数值画出来，
                         //   所以手感是「划了但把手不动」。
-                        .offset(y = (-14).dp - (handleLift / 2).dp)
-                        .size(width = 48.dp, height = 22.dp)
+                        .offset(y = 8.dp - (handleLift / 2).dp)
+                        .size(width = 56.dp, height = 32.dp)
+                        .semantics { contentDescription = "常用工具" }
                         .clip(Capsule())
-                        .liquidGlassSurface(
-                            backdrop = backdrop,
-                            elevation = GlassElevation.Chrome,
-                            lensDp = 18.dp,
-                            chromatic = true,
-                            shadowAlpha = 0.06f,
-                            highlightAlpha = 0.60f,
-                            onSurface = {
-                                drawRect(BarScrim.copy(alpha = BarScrim.alpha + 0.08f))
-                            },
-                        )
                         .draggable(
                             orientation = Orientation.Vertical,
                             state = rememberDraggableState { delta ->
@@ -425,6 +387,8 @@ fun MainScaffold(viewModel: MainViewModel) {
                             },
                         )
                         .clickable(
+                            onClickLabel = "打开常用工具",
+                            role = androidx.compose.ui.semantics.Role.Button,
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() },
                         ) { sheetOpen = true },
@@ -451,26 +415,9 @@ fun MainScaffold(viewModel: MainViewModel) {
         }
     }
 
-    if (covered) {
-        // Non-clickable space in the parcel overlay must not activate a tile underneath.
-        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } })
-    }
-    // Quick action, shortcut, notification and account settings share the upstream overlay.
-    route.expressTab?.let { initial ->
-        com.schedule.rachelding.ui.common.EmilRoute(key = "express") {
-            com.aggapp.app.ui.theme.AggTheme {
-                com.aggapp.app.ui.AggScaffold(
-                    onExit = viewModel::closeExpress,
-                    initialTab = initial,
-                )
-            }
-        }
-    }
-
     // ── 上滑功能面板
     BottomSheetPanel(
         visible = sheetOpen,
-        backdrop = backdrop,
         // 跟手进度：面板在拖动阶段就跟着手指上浮，不是等松手才动
         pullFraction = pullFraction,
         onDismiss = {
@@ -493,6 +440,9 @@ fun MainScaffold(viewModel: MainViewModel) {
         onDoneEditing = { sheetEditing = false },
     )
 
+    if (scanOpen) {
+        com.schedule.rachelding.ui.life.DeviceScanDialog { scanOpen = false }
+    }
     state.calendarRequest?.let { date ->
         com.schedule.rachelding.ui.profile.CampusCalendarDialog(viewModel, state.settings, date)
     }

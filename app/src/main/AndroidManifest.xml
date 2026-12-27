@@ -3,6 +3,10 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 「扫一扫」为可选工具。未授权相机也可由系统选择一张图片。 -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <!-- 快递模块：从短信里提取取件码（用户主动点「读取短信」时才读，仅存本机） -->
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -27,6 +31,7 @@
         -->
         <package android:name="com.xunmeng.pinduoduo" />
         <package android:name="com.taobao.taobao" />
+        <package android:name="com.qiekj.user" />
         <package android:name="com.cainiao.wireless" />
         <package android:name="com.jingdong.app.mall" />
         <package android:name="com.tencent.mm" />
@@ -81,50 +86,36 @@
         android:allowBackup="false"
         android:fullBackupContent="@xml/campus_no_backup"
         android:dataExtractionRules="@xml/campus_no_transfer"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_launcher_star"
+        android:roundIcon="@mipmap/ic_launcher_star"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:networkSecurityConfig="@xml/network_security_config"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.Timetable">
 
-        <!--
-          桌面图标切换：用 activity-alias 做两套入口。
-
-          原理：桌面图标由「带 MAIN/LAUNCHER 的组件」决定，
-          所以给 MainActivity 挂两个 alias，各自指定 icon，
-          运行时只启用其中一个 —— 桌面图标随之改变。
-          MainActivity 本身不再声明 LAUNCHER，否则会出现两个图标。
-
-          切换代码见 IconStyleManager.switchTo()。
-        -->
+        <!-- Original SchedR launcher: a private singleTask host, no redirect activity. -->
         <activity
             android:name=".MainActivity"
             android:exported="false"
             android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Timetable" />
 
-        <!--
-          两个 launcher alias = 两套桌面图标。
+        <!-- Existing shortcuts / notification intents from 2.1.110–111 only. No launcher filter. -->
+        <activity-alias
+            android:name=".MainActivityHost"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
 
-          ★ 为什么要有主题这一维
-            系统 splash 由 system_server 用 manifest 主题绘制，早于 App 代码，
-            运行时改不了。所以只能让「桌面点进来的那个组件」自带底色：
-            App 内浅色就启用 SplashLight 那条，深色就启用 SplashDark 那条。
-            切换见 IconStyleManager.syncLauncher()。
-
-          ★ 覆盖范围
-            只覆盖「从桌面图标启动」。最近任务、通知、小组件仍直达 MainActivity，
-            走它自己的 Theme.Timetable（按系统深色），这部分无法根治。
-        -->
+        <!-- Preserve the installed component ID even if an old user selected the blue icon. -->
         <activity-alias
             android:name=".LauncherDefault"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher"
-            android:roundIcon="@mipmap/ic_launcher"
+            android:icon="@mipmap/ic_launcher_star"
+            android:roundIcon="@mipmap/ic_launcher_star"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -133,11 +124,10 @@
             </intent-filter>
         </activity-alias>
 
-
-        <!-- 自定义图标：黄底流星 -->
+        <!-- Original yellow star PNGs. This is the only default launcher. -->
         <activity-alias
             android:name=".LauncherStar"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_star"
             android:roundIcon="@mipmap/ic_launcher_star"
@@ -227,8 +217,15 @@
         <activity
             android:name="com.aggapp.app.ui.MainActivity"
             android:exported="false"
-            android:screenOrientation="portrait"
-            android:theme="@style/Theme.AggApp" />
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Timetable" />
+        <activity
+            android:name=".ui.life.LifeScanActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Timetable" />
         <activity
             android:name="com.aggapp.app.ui.CaptchaActivity"
             android:exported="false"

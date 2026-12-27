@@ -1,11 +1,11 @@
 package com.schedule.rachelding.ui.theme.cds
 
-import androidx.compose.animation.core.animateFloatAsState
+import com.schedule.rachelding.ui.common.lifeTouch
+
+import com.schedule.rachelding.ui.theme.GlassControlColor
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -25,7 +25,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -64,12 +63,6 @@ fun CdsCard(
 ) {
     val shape = RoundedCornerShape(radius)
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && onClick != null) 0.985f else 1f,
-        animationSpec = CdsMotion.fast(),
-        label = "cds-card-scale",
-    )
     val bg = when (elevation) {
         CdsElevation.S0 -> CdsSurface.s0
         CdsElevation.S1 -> CdsSurface.s1
@@ -78,19 +71,14 @@ fun CdsCard(
     }
     Column(
         modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .then(if (elevation == CdsElevation.S3) CdsShadow.md(shape) else CdsShadow.sm(shape))
+            .lifeTouch(onClick != null)
             .clip(shape)
             .background(bg)
-            .border(0.5.dp, CdsBorder.hairline, shape)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(
                         interactionSource = interaction,
-                        indication = null,
+                        indication = androidx.compose.foundation.LocalIndication.current,
                         role = Role.Button,
                         onClick = onClick,
                     )
@@ -174,49 +162,14 @@ fun CdsChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.97f else 1f,
-        animationSpec = CdsMotion.fast(),
-        label = "cds-chip-scale",
+    ui.feice.mochi.basic.MochiChip(
+        label = text, selected = selected, onClick = onClick, enabled = enabled,
+        modifier = modifier.cdsTouchTarget(),
+        colors = ui.feice.mochi.basic.MochiChipDefaults.colors().copy(
+            selectedContainer = CdsBrand.fill, selectedContent = CdsBrand.onFill,
+            container = GlassControlColor, content = CdsText.primary,
+        ),
     )
-    Box(
-        modifier
-            .cdsTouchTarget()
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .heightIn(min = CdsSize.btnMd)
-                .clip(RoundedCornerShape(CdsRadius.pill))
-                .background(if (selected) CdsBrand.fill else alpha2)
-                .padding(horizontal = CdsSpace.md),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text,
-                fontSize = CdsType.label,
-                color = when {
-                    !enabled -> CdsText.disabled
-                    selected -> CdsBrand.onFill
-                    else -> CdsText.primary
-                },
-                maxLines = 1,
-            )
-        }
-    }
 }
 
 /**

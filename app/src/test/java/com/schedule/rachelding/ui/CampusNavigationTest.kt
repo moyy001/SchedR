@@ -12,7 +12,7 @@ class CampusNavigationTest {
     }
 
     @Test fun independentParcelBarDoesNotChangeUnderlyingPage() {
-        listOf(0, 1, 3).forEach { id ->
+        listOf(0, 1, 3, 4).forEach { id ->
             val original = CampusNavigation(id)
             val opened = original.select(2)
             assertEquals(id, opened.selectedTab)

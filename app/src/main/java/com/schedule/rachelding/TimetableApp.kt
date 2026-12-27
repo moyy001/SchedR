@@ -9,7 +9,6 @@ class AppContainer(context: Context) {
     private val app = context.applicationContext
     val settings = SettingsStore(app)
     val bottomBar = BottomBarStore(app)
-    val iconStyle = IconStyleManager(app)
     val adjustments = CourseAdjustmentStore(app)
     val notes = CourseNoteStore(app)
 }

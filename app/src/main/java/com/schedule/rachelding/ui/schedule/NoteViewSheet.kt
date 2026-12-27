@@ -1,5 +1,7 @@
 package com.schedule.rachelding.ui.schedule
 
+import com.schedule.rachelding.ui.common.lifeTouch
+
 import android.graphics.BitmapFactory
 import com.schedule.rachelding.ui.theme.cds.CdsIcons
 import com.schedule.rachelding.ui.theme.cds.CdsRadius
@@ -120,7 +122,7 @@ fun NoteViewSheet(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .liquidPress(pressedScale = 0.9f, onClick = onEdit)
+                        .liquidPress(onClick = onEdit)
                         .padding(CdsSpace.sm),
                 )
                 Icon(
@@ -130,7 +132,7 @@ fun NoteViewSheet(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .liquidPress(pressedScale = 0.9f, onClick = onDelete)
+                        .liquidPress(onClick = onDelete)
                         .padding(CdsSpace.sm),
                 )
             }
@@ -197,7 +199,7 @@ private fun NoteBigImage(path: String, onClick: () -> Unit) {
                 .clip(RoundedCornerShape(CdsRadius.xl))
                 .background(Color.Black.copy(alpha = 0.04f))
                 .border(1.dp, GlassEdge, RoundedCornerShape(CdsRadius.xl))
-                .clickable(onClick = onClick),
+                .lifeTouch().clickable(onClick = onClick),
         ) {
             Image(
                 bitmap.asImageBitmap(),
@@ -246,7 +248,7 @@ private fun FullScreenImage(path: String, onDismiss: () -> Unit) {
                     .size(48.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.14f))
-                    .liquidPress(pressedScale = 0.9f, onClick = onDismiss)
+                    .liquidPress(onClick = onDismiss)
                     .padding(CdsSpace.sm),
             )
         }

@@ -1,5 +1,6 @@
 package com.schedule.rachelding.ui.welcome
 
+import com.schedule.rachelding.ui.theme.LifeActionIcon
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -9,7 +10,6 @@ import com.schedule.rachelding.ui.theme.cds.cdsTopHighlight
 import com.schedule.rachelding.ui.theme.cds.CdsIcons
 import com.schedule.rachelding.ui.theme.cds.CdsMotion
 import com.schedule.rachelding.ui.theme.cds.CdsRadius
-import com.schedule.rachelding.ui.theme.cds.CdsSegmented
 import com.schedule.rachelding.ui.theme.cds.CdsType
 import com.schedule.rachelding.ui.theme.cds.CdsSpace
 import com.schedule.rachelding.ui.glass.liquidPress
@@ -18,19 +18,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,19 +33,16 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
+import com.schedule.rachelding.ui.profile.AppLogo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.schedule.rachelding.R
 import kotlinx.coroutines.delay
 import com.schedule.rachelding.ui.MainViewModel
 import com.schedule.rachelding.ui.navigation.LocalPredictiveBack
@@ -61,7 +52,7 @@ import com.schedule.rachelding.ui.profile.*
 import com.schedule.rachelding.ui.theme.*
 
 private enum class WelcomeStep(val label: String, val title: String, val subtitle: String) {
-    INTRO("欢迎", "欢迎使用 SchedR", "课程、日程与提醒，一站搞定"),
+    INTRO("欢迎", "欢迎使用 SchedR-Pro", "课程、日程与提醒，一站搞定"),
     TERM("学期", "设置学期与作息", "选好作息，校准本周。课程可随时修改，不需要学校账户。"),
     SERVICES("服务", "连接校园服务", "快递账户按需登录，也可以稍后再设置。"),
     PREFERENCES("偏好", "按你的习惯看课表", "调整常用设置，之后也能在“我的”里修改。"),
@@ -79,7 +70,6 @@ private val SetupSteps = listOf(
 @Composable
 fun WelcomeScreen(mainModel: MainViewModel) {
     val main by mainModel.state.collectAsStateWithLifecycle()
-    val currentIcon by mainModel.iconStyle.collectAsStateWithLifecycle()
 
     var step by rememberSaveable { mutableIntStateOf(main.settings.welcomeStep.coerceIn(0, WelcomeStep.entries.lastIndex)) }
     var editor by rememberSaveable { mutableStateOf<String?>(null) }
@@ -165,29 +155,7 @@ fun WelcomeScreen(mainModel: MainViewModel) {
                                         }
                                     }
                                     WelcomeStep.PREFERENCES -> {
-                                        SettingsSection("外观") {
-                                            Column(Modifier.fillMaxWidth().padding(CdsSpace.lg),
-                                                verticalArrangement = Arrangement.spacedBy(CdsSpace.md)) {
-                                                Text("深浅模式", color = InkMid, fontSize = CdsType.bodySm)
-                                                CdsSegmented(
-                                                    items = listOf("跟随系统", "浅色", "深色"),
-                                                    selectedIndex = ThemeMode.entries.indexOf(ThemeMode.of(main.settings.themeMode)),
-                                                    onSelect = { i -> mainModel.setThemeMode(ThemeMode.entries[i]) },
-                                                )
-                                                Text("界面风格", color = InkMid, fontSize = CdsType.bodySm)
-                                                CdsSegmented(
-                                                    items = listOf("经典", "极简", "质感", "活泼"),
-                                                    selectedIndex = StyleMode.entries.indexOf(StyleMode.of(main.settings.styleMode)),
-                                                    onSelect = { i -> mainModel.setStyleMode(StyleMode.entries[i]) },
-                                                )
-                                                Text("桌面图标", color = InkMid, fontSize = CdsType.bodySm)
-                                                com.schedule.rachelding.ui.profile.IconStylePicker(
-                                                    current = currentIcon,
-                                                    onPick = { mainModel.setIconStyle(it) },
-                                                )
-                                                Text("点选即预览，返回桌面后生效", color = InkGray, fontSize = CdsType.caption)
-                                            }
-                                        }
+                                        com.schedule.rachelding.ui.profile.AppearanceSection(main.settings, mainModel)
                                         SettingsSection {
                                             SettingsSwitchItem("显示周末", CdsIcons.DateRange,
                                                 "显示周六、周日", main.settings.showWeekend,
@@ -199,8 +167,7 @@ fun WelcomeScreen(mainModel: MainViewModel) {
                                         ReadyMark()
                                         SettingsSection("课表偏好") {
                                             SettingsValue("显示周末", if (main.settings.showWeekend) "开启" else "关闭", InkMid)
-                                            SettingsValue("外观", ThemeMode.of(main.settings.themeMode).label + " · " +
-                                                StyleMode.of(main.settings.styleMode).label, InkMid)
+                                            SettingsValue("主题配色", ThemeMode.of(main.settings.themeMode).label, InkMid)
                                             SettingsValue("作息方案", main.settings.presetName, InkMid)
                                             SettingsValue("学期周数", "${main.settings.termWeeks} 周", InkMid)
                                         }
@@ -249,7 +216,7 @@ private fun WelcomeLayout(
                         if (onBack != null) {
                             Box(
                                 Modifier.size(38.dp).clip(CircleShape)
-                                    .liquidPress(enabled = backEnabled, pressedScale = .90f, onClick = onBack),
+                                    .liquidPress(enabled = backEnabled, onClick = onBack),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(CdsIcons.AutoMirroredArrowBack, "上一步",
@@ -289,7 +256,7 @@ private fun WelcomeLayout(
             val buttonFg = Color.White.copy(alpha = if (nextEnabled) 1f else .72f)
             Box(
                 Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(CdsRadius.xxl)).background(buttonBg)
-                    .liquidPress(enabled = nextEnabled, pressedScale = .975f, onClick = onNext),
+                    .liquidPress(enabled = nextEnabled, onClick = onNext),
                 contentAlignment = Alignment.Center,
             ) {
                 if (saving) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
@@ -318,14 +285,14 @@ private fun WelcomeLayout(
                         color = InkMid, fontSize = CdsType.bodySm, fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .clip(RoundedCornerShape(CdsRadius.md))
-                            .liquidPress(pressedScale = .96f, onClick = skip)
+                            .liquidPress(onClick = skip)
                             .padding(horizontal = CdsSpace.md, vertical = CdsSpace.sm),
                     )
                 } else {
                     val hint = when {
                         step == WelcomeStep.INTRO -> "约 1 分钟完成 · 所有偏好随时可在「我的」修改"
                         step == WelcomeStep.SERVICES -> "全部可选，不登录也能使用手动课表"
-                        step == WelcomeStep.PREFERENCES -> "深浅与界面风格即时生效，随时可再调整"
+                        step == WelcomeStep.PREFERENCES -> "主题配色与玻璃材质即时生效，随时可再调整"
                         step == WelcomeStep.READY -> "之后可在「我的 → 使用引导」重新打开"
                         else -> null
                     }
@@ -356,7 +323,6 @@ private fun WelcomeProgressBar(step: WelcomeStep, interactive: Boolean, onJumpSt
                     Modifier.weight(1f).height(4.dp).clip(CircleShape).background(barColor)
                         .liquidPress(
                             enabled = interactive && index < step.ordinal,
-                            pressedScale = .94f,
                             onClick = { onJumpStep(item.ordinal) },
                         ),
                 )
@@ -375,7 +341,7 @@ private fun WelcomeBody(step: WelcomeStep, title: String, subtitle: String,
             verticalArrangement = Arrangement.spacedBy(20.dp, if (centered) Alignment.CenterVertically else Alignment.Top)) {
             if (step != WelcomeStep.INTRO) Column(verticalArrangement = Arrangement.spacedBy(CdsSpace.sm)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(CdsSpace.md)) {
-                    Text(title, color = InkDark, fontSize = 27.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold,
+                    Text(title, color = InkDark, fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f))
                     if (step == WelcomeStep.SERVICES) Text("可选", color = BrandGreen, fontSize = CdsType.bodySm,
                         modifier = Modifier.clip(RoundedCornerShape(CdsRadius.composer)).background(BrandGreenSoft).padding(horizontal = CdsSpace.sm, vertical = CdsSpace.xs))
@@ -391,22 +357,7 @@ private fun WelcomeBody(step: WelcomeStep, title: String, subtitle: String,
 private fun WelcomeIntro() {
     IntroReveal(0, scale = true) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            // 图标背后的柔光晕：品牌蓝径向渐变，深色下更亮一点
-            Box(
-                Modifier.size(156.dp).clip(CircleShape).background(
-                    Brush.radialGradient(
-                        listOf(BrandGreen.copy(alpha = if (IsDark) .24f else .14f), Color.Transparent),
-                    ),
-                ),
-            )
-            Image(
-                painter = painterResource(R.drawable.ic_app_logo),
-                contentDescription = "SchedR App 图标",
-                modifier = Modifier.size(104.dp)
-                    .shadow(16.dp, RoundedCornerShape(24.dp),
-                        ambientColor = BrandGreen.copy(alpha = .26f), spotColor = BrandGreen.copy(alpha = .26f))
-                    .clip(RoundedCornerShape(24.dp)),
-            )
+            AppLogo(Modifier.size(88.dp), "SchedR-Pro 图标")
         }
     }
     IntroReveal(70) {
@@ -418,7 +369,7 @@ private fun WelcomeIntro() {
                 modifier = Modifier.clip(RoundedCornerShape(CdsRadius.pill))
                     .background(BrandGreenSoft).padding(horizontal = CdsSpace.md, vertical = CdsSpace.xs),
             )
-            Text(WelcomeStep.INTRO.title, color = InkDark, fontSize = 29.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold,
+            Text(WelcomeStep.INTRO.title, color = InkDark, fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             Text(WelcomeStep.INTRO.subtitle, color = InkMid, fontSize = CdsType.body, lineHeight = 22.sp,
                 modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
@@ -428,7 +379,7 @@ private fun WelcomeIntro() {
         SettingsSection {
             WelcomeFeature("课表与日程", "手动排课、课前倒计时与桌面微件", CdsIcons.CalendarMonth, divider = true)
             WelcomeFeature("校园生活", "快递包裹、取件码与常用服务", CdsIcons.LocalShipping, divider = true)
-            WelcomeFeature("个性外观", "深浅外观、四种界面风格与桌面微件随心配", CdsIcons.Palette)
+            WelcomeFeature("个性外观", "深浅配色、液态玻璃与桌面微件随心配", CdsIcons.Palette)
         }
     }
 }
@@ -437,16 +388,13 @@ private fun WelcomeIntro() {
 private fun WelcomeFeature(title: String, detail: String, icon: ImageVector, divider: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(horizontal = CdsSpace.lg, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(CdsSpace.md)) {
-        Box(Modifier.size(38.dp).clip(RoundedCornerShape(CdsRadius.md)).background(BrandGreenSoft),
-            contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = BrandGreen, modifier = Modifier.size(20.dp))
-        }
+        LifeActionIcon(icon, size = 32.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = InkDark, fontSize = CdsType.title, fontWeight = FontWeight.SemiBold)
             Text(detail, color = InkMid, fontSize = CdsType.bodySm, lineHeight = 18.sp)
         }
     }
-    if (divider) HorizontalDivider(Modifier.padding(start = 68.dp), thickness = .5.dp, color = Hairline)
+    if (divider) HorizontalDivider(Modifier.padding(start = 60.dp), thickness = .5.dp, color = Hairline)
 }
 
 @Composable
@@ -473,7 +421,7 @@ private fun IntroReveal(delayMillis: Long, scale: Boolean = false, content: @Com
 private fun ReadyMark() {
     Box(Modifier.fillMaxWidth().padding(vertical = CdsSpace.sm), contentAlignment = Alignment.Center) {
         Box(Modifier.size(80.dp), contentAlignment = Alignment.Center) {
-            Image(painterResource(R.drawable.ic_app_logo), null, modifier = Modifier.size(64.dp))
+            AppLogo(Modifier.size(64.dp))
             Icon(CdsIcons.CheckCircle, "设置完成", tint = BrandGreen,
                 modifier = Modifier.align(Alignment.BottomEnd).size(24.dp).clip(CircleShape).background(CardWhite).cdsTopHighlight())
         }

@@ -82,7 +82,7 @@ class SharedIdentityTest {
         for (kind in listOf("verify", "changed", "activate", "failure")) {
             assertNull(readIdentityCode(tb, ok + ("state" to kind), 1))
         }
-        assertEquals(CodeType.BARCODE, readIdentityCode(tb, ok, 4999)?.type)
+        assertEquals(CodeType.QR, readIdentityCode(tb, ok, 4999)?.type)
     }
 
     private class LocalOnly(
@@ -110,11 +110,13 @@ class SharedIdentityTest {
 
     @Test fun oneBoundSessionCallsOnlyTheCodeEndpoint() = runBlocking {
         for (p in parcelPlatforms) {
-            val data = LocalOnly(p) { IdentityCode(it, CodeType.BARCODE, "fixture", 9000L) }
+            val type = if (p == tb) CodeType.QR else CodeType.BARCODE
+            val data = LocalOnly(p) { IdentityCode(it, type, "fixture", 9000L) }
             val reply = issueBoundCode(data, mapOf("example" to p.name)) { 1L }
             assertEquals("ok", reply["state"])
             assertEquals(setOf("state", "value", "until"), reply.keys)
             assertEquals(p, readIdentityCode(p, reply, 2L)?.platform)
+            assertEquals(type, readIdentityCode(p, reply, 2L)?.type)
             assertEquals(1, data.conversions)
             assertEquals(1, data.requests)
             assertFalse(reply.toString().contains("not-an-account"))
@@ -139,11 +141,17 @@ class SharedIdentityTest {
     }
 
     @Test fun wrongPlatformAndStaleCodesAreRejected() = runBlocking {
+        for (p in listOf(jd, pdd)) {
+            val wrong = LocalOnly(p) { IdentityCode(it, CodeType.QR, "fixture", 9000L) }
+            assertEquals(mapOf("state" to "failure"), issueBoundCode(wrong, mapOf("example" to p.name)))
+        }
         for (bad in listOf(
-            IdentityCode(jd, CodeType.BARCODE, "fixture", 9000L),
-            IdentityCode(tb, CodeType.QR, "fixture", 9000L),
-            IdentityCode(tb, CodeType.BARCODE, "fixture", 5L),
-            IdentityCode(tb, CodeType.BARCODE, "", 9000L),
+            IdentityCode(jd, CodeType.QR, "fixture", 9000L),
+            IdentityCode(tb, CodeType.BARCODE, "fixture", 9000L),
+            IdentityCode(tb, CodeType.IMAGE_URL, "fixture", 9000L),
+            IdentityCode(tb, CodeType.QR, "fixture", 5L),
+            IdentityCode(tb, CodeType.QR, "", 9000L),
+            IdentityCode(tb, CodeType.QR, "x".repeat(129), 9000L),
         )) {
             val adapter = LocalOnly(tb) { bad }
             val reply = issueBoundCode(adapter, mapOf("example" to tb.name)) { 10L }

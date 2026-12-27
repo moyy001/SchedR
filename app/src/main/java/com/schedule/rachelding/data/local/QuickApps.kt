@@ -6,14 +6,15 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
-/** The launcher and pull-up panel use the same allow-list but separate saved order. */
+/** Home, including its editor and legacy preferences, has its own list of choices. */
 @Serializable
 data class QuickAppsConfig(val ids: List<String> = DEFAULT_IDS) {
     companion object {
         const val MAX = 8
         val DEFAULT_IDS = listOf(QuickAppId.TIMETABLE, QuickAppId.CALENDAR, QuickAppId.EXPRESS)
+        val AVAILABLE_IDS = QuickAppId.ALL.filterNot { it == QuickAppId.SCAN }
         fun sanitize(ids: List<String>): List<String> =
-            ids.distinct().filter { it in QuickAppId.ALL }.take(MAX).ifEmpty { DEFAULT_IDS }
+            ids.distinct().filter { it in AVAILABLE_IDS }.take(MAX).ifEmpty { DEFAULT_IDS }
     }
 }
 
@@ -23,9 +24,11 @@ object QuickAppId {
     const val EXPRESS = "express"
     const val IDENTITY = "identity"
     const val PROFILE = "profile"
+    // 供生活页及上滑工具使用，不作为首页常用应用。
+    const val SCAN = "scan"
     private val labels = linkedMapOf(
         TIMETABLE to "课程表", CALENDAR to "学校作息", EXPRESS to "快递",
-        IDENTITY to "身份码", PROFILE to "我的",
+        IDENTITY to "身份码", PROFILE to "我的", SCAN to "扫一扫",
     )
     val ALL = labels.keys.toList()
     fun label(id: String) = labels[id].orEmpty()

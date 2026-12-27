@@ -7,6 +7,19 @@ import org.junit.rules.TemporaryFolder
 import java.io.IOException
 
 class BackupPolicyTest {
+    @Test fun previousReleaseOnlyAndOnlyItsKnownSchema() {
+        val old = "com.schedule.rachelding.campus.share"
+        val current = "com.schedule.rachelding.campus.pro"
+        assertTrue(BackupPolicy.accepts(old, current, 1))
+        assertTrue(BackupPolicy.accepts(current, current, 1))
+        assertFalse(BackupPolicy.accepts(old, current, 0))
+        assertFalse(BackupPolicy.accepts(old, current, 2))
+        assertFalse(BackupPolicy.accepts(current, old, 1))
+        assertFalse(BackupPolicy.accepts("another.app", current, 1))
+        assertTrue(BackupPolicy.skip("icon_style.json"))
+        assertTrue(BackupPolicy.skip("sp/account.xml"))
+    }
+
     @get:Rule val folder = TemporaryFolder()
 
     private fun snapshot(index: Int) = BackupPolicy.publish(folder.root, index % 2 == 0, 1000L * index) {

@@ -4,6 +4,7 @@
 library;
 
 import 'package:hive/hive.dart';
+import '../storage/parcel_scope.dart';
 
 class SyncHistoryManager {
   static const String _boxName = 'sync_history';
@@ -28,9 +29,11 @@ class SyncHistoryManager {
 
   /// 记录平台同步时间
   Future<void> recordPlatformSync(String platform) async {
+    final key = ParcelScope.current().key(platform, '${platform}_last_sync');
+    if (key == null) return;
     await _ensureInit();
     await _box!.put(
-      '${platform.toLowerCase()}_last_sync',
+      key,
       DateTime.now().millisecondsSinceEpoch,
     );
   }
@@ -44,7 +47,9 @@ class SyncHistoryManager {
       if (!Hive.isBoxOpen(_boxName)) return null;
       _box = Hive.box(_boxName);
     }
-    final ms = _box!.get('${platform.toLowerCase()}_last_sync') as int?;
+    final key = ParcelScope.current().key(platform, '${platform}_last_sync');
+    if (key == null) return null;
+    final ms = _box!.get(key) as int?;
     return ms != null ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
   }
 

@@ -1,27 +1,15 @@
 package com.schedule.rachelding.ui.profile
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.schedule.rachelding.data.local.AppSettings
 import com.schedule.rachelding.data.local.HolidayRepo
 import com.schedule.rachelding.data.local.HolidaySource
 import com.schedule.rachelding.ui.MainViewModel
-import com.schedule.rachelding.ui.theme.BrandGreen
-import com.schedule.rachelding.ui.theme.InkDark
 import com.schedule.rachelding.ui.theme.cds.*
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -34,6 +22,11 @@ internal fun HolidaySettingsPage(s: AppSettings, viewModel: MainViewModel) {
     val ctx = LocalContext.current
     val calendar = remember(ctx, year) { HolidayRepo.year(ctx, year) }
     // Give every year its own collector. Never show last year's days under a new heading.
+    // Keep the rail alive across data loads, key only the year's details.
+    com.schedule.rachelding.ui.theme.cds.CdsSegmented(
+        (currentYear - 1..currentYear + 1).map { "$it 年" }, year - currentYear + 1,
+        { year = currentYear - 1 + it }, Modifier.padding(vertical = CdsSpace.sm),
+    )
     key(year) {
         val result by calendar.state.collectAsStateWithLifecycle()
         val holidays = result.days
@@ -41,19 +34,6 @@ internal fun HolidaySettingsPage(s: AppSettings, viewModel: MainViewModel) {
         LaunchedEffect(calendar) { calendar.load() }
 
         SettingsSection {
-            Row(Modifier.fillMaxWidth().padding(CdsSpace.sm).selectableGroup()
-                .clip(RoundedCornerShape(CdsRadius.lg)).background(BrandGreen.copy(alpha = .08f))) {
-                for (option in currentYear - 1..currentYear + 1) {
-                    val selected = year == option
-                    Box(Modifier.weight(1f).heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(CdsRadius.lg))
-                        .background(if (selected) BrandGreen else Color.Transparent)
-                        .selectable(selected, role = Role.Tab) { year = option },
-                        contentAlignment = Alignment.Center) {
-                        Text("$option 年", color = if (selected) Color.White else InkDark, fontSize = CdsType.bodySm)
-                    }
-                }
-            }
             SettingsSwitchItem(
                 title = "法定节假日标注", icon = CdsIcons.Event,
                 subtitle = "元旦 / 春节 / 清明等放假日在课表标红",

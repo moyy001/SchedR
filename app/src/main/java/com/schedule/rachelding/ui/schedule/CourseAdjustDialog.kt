@@ -1,5 +1,7 @@
 package com.schedule.rachelding.ui.schedule
 
+import com.schedule.rachelding.ui.common.lifeTouch
+
 import com.schedule.rachelding.data.model.pairedStart
 import com.schedule.rachelding.data.model.classStarts
 import com.schedule.rachelding.data.model.linkedPeriods
@@ -233,7 +235,7 @@ fun CourseAdjustDialog(
                                 color = if (isRemoved) CdsBrand.ink else CdsRole.danger,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(CdsRadius.md))
-                                    .clickable {
+                                    .lifeTouch().clickable {
                                         removed = if (isRemoved) removed - a else removed + a
                                     }
                                     .padding(horizontal = CdsSpace.sm, vertical = CdsSpace.xs),
@@ -357,7 +359,7 @@ private fun ToggleChip(text: String, selected: Boolean, onClick: () -> Unit) {
         Modifier
             .clip(RoundedCornerShape(CdsRadius.panel))
             .background(if (selected) CdsBrand.fill.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.07f))
-            .clickable(onClick = onClick)
+            .lifeTouch().clickable(onClick = onClick)
             .padding(horizontal = CdsSpace.md, vertical = CdsSpace.sm),
     ) {
         Text(
@@ -382,7 +384,7 @@ private fun MiniChip(
             .heightIn(min = 42.dp)
             .clip(RoundedCornerShape(CdsRadius.md))
             .background(if (selected) CdsBrand.fill.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.06f))
-            .clickable(onClick = onClick)
+            .lifeTouch().clickable(onClick = onClick)
             .padding(vertical = CdsSpace.sm),
         contentAlignment = Alignment.Center,
     ) {
@@ -407,7 +409,7 @@ private fun StepButton(text: String, enabled: Boolean, onClick: () -> Unit) {
                 if (enabled) CdsBrand.fill.copy(alpha = 0.12f)
                 else Color.Black.copy(alpha = 0.04f)
             )
-            .clickable(enabled = enabled, onClick = onClick),
+            .lifeTouch(enabled).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(

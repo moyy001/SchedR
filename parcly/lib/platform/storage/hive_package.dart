@@ -1,5 +1,5 @@
 /// 包裹数据模型 - Hive持久化层
-/// 
+///
 /// 职责：
 /// 1. 提供Hive序列化支持
 /// 2. 桥接核心模型和持久化层
@@ -17,10 +17,10 @@ export '../../core/models/package_status.dart';
 const String kPackagesBox = 'packages';
 
 /// Hive持久化的Package模型
-/// 
+///
 /// 注意：这个类主要用于Hive序列化，
 /// 业务逻辑应该使用核心模型
-/// 
+///
 /// 适配器在 hive_adapters.dart 中定义
 class HivePackage {
   final String id;

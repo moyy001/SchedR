@@ -46,6 +46,7 @@ data class ExpressItem(
     val courier: String? = null,      // 承运方展示名或平台代码
     val orderNo: String? = null,      // 仅平台明确提供的订单号；不要用运单号或平台内部 ID 代替
     val stationPhone: String? = null, // 只取驿站自己的联系方式，不使用收件人或派件员电话
+    val shippingPhase: String? = null, // 仅使用平台明确返回的发货阶段
 )
 
 /**

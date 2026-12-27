@@ -1,22 +1,19 @@
 package com.schedule.rachelding.ui.common
 
+import com.schedule.rachelding.ui.glass.liquidPress
+
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import com.schedule.rachelding.ui.theme.cds.CdsMotion
 import com.schedule.rachelding.ui.theme.cds.CdsReduceMotion
@@ -35,68 +32,12 @@ import com.schedule.rachelding.ui.theme.cds.CdsReduceMotion
  * ripple 会盖住图标本身的层次；按压缩放已经足够表达「碰到了」。
  */
 
-/** 轻触反馈的强度档位，与项目其它按钮保持一致 */
-private const val HAPTIC_TAP = android.view.HapticFeedbackConstants.KEYBOARD_TAP
-private const val HAPTIC_LONG = android.view.HapticFeedbackConstants.LONG_PRESS
-
-/**
- * 可点 + 可按压缩放 + 可选长按。
- *
- * 长按会先给一记 LONG_PRESS 震动，再回调 —— 编辑入口不能悄悄发生。
- */
 @Composable
 fun Modifier.emilTap(
     enabled: Boolean = true,
     onTap: () -> Unit,
     onLongPress: (() -> Unit)? = null,
-): Modifier {
-    val view = LocalView.current
-    var pressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.985f else 1f,
-        animationSpec = tween(
-            durationMillis = CdsReduceMotion.scale(CdsMotion.durFast),
-            easing = CdsMotion.EaseOut,
-        ),
-        label = "emil-press",
-    )
-    fun haptic(kind: Int) {
-        runCatching {
-            view.performHapticFeedback(
-                kind,
-                android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING,
-            )
-        }
-    }
-    return this
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
-        .pointerInput(enabled, onTap, onLongPress) {
-            if (!enabled) return@pointerInput
-            detectTapGestures(
-                onPress = {
-                    pressed = true
-                    try {
-                        tryAwaitRelease()
-                    } finally {
-                        pressed = false
-                    }
-                },
-                onTap = {
-                    haptic(HAPTIC_TAP)
-                    onTap()
-                },
-                onLongPress = onLongPress?.let { cb ->
-                    { _: androidx.compose.ui.geometry.Offset ->
-                        haptic(HAPTIC_LONG)
-                        cb()
-                    }
-                },
-            )
-        }
-}
+): Modifier = liquidPress(enabled = enabled, onClick = onTap, onLongClick = onLongPress)
 
 /**
  * 整页路由入场：从 [from] 落回 1 + 淡入 + 上方 [riseDp] 距离滑下来。

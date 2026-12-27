@@ -20,6 +20,7 @@ import 'jd_delivery_filter.dart';
 import 'jd_sync_network.dart';
 import 'jd_trace_parser.dart';
 import 'platform_connector.dart';
+import 'recent_order_feed.dart' show orderSummary, shouldShowOrder;
 import 'package:pickup_app/core/parser/pickup_point_name.dart';
 import 'package:pickup_app/core/engine/package_identity.dart';
 
@@ -56,6 +57,7 @@ bool detailBudgetExhausted(DateTime deadline, {DateTime? now}) =>
 
 class JdH5Connector implements PlatformConnector {
   final PlatformAuthStore _authStore;
+  final List<Package> Function()? _getLocalPackages;
   static const _ua =
       'Mozilla/5.0 (Linux; Android 14; 25102RKBEC Build/UP1A.231005.007) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
 
@@ -63,8 +65,9 @@ class JdH5Connector implements PlatformConnector {
   static const _orderUrl =
       'https://trade.m.jd.com/order/orderlist_jdm.shtml';
 
-  JdH5Connector({PlatformAuthStore? authStore})
-      : _authStore = authStore ?? PlatformAuthStore();
+  JdH5Connector({PlatformAuthStore? authStore, List<Package> Function()? getLocalPackages})
+      : _authStore = authStore ?? PlatformAuthStore(),
+        _getLocalPackages = getLocalPackages;
 
   @override
   String get platformId => 'jd';
@@ -390,6 +393,17 @@ class JdH5Connector implements PlatformConnector {
     final random = Random();
     var budgetLogged = false;
     final orderList = validOrders.values.toList();
+    // The serial detail budget must not hide later orders from a valid list.
+    final before = {for (final p in _getLocalPackages?.call() ?? const <Package>[]) p.id: p};
+    for (final item in orderList) {
+      if (_networkSoftFail || _cancelled) return;
+      final id = 'JD_${item.orderId}';
+      if (!shouldShowOrder(item.status, before[id])) continue;
+      _lastSyncYieldedIds.add(id);
+      yield orderSummary(
+        id: id, platform: 'jd', status: item.status, name: item.goodsName, image: item.imageUrl,
+      );
+    }
     for (var i = 0; i < orderList.length; i++) {
       final o = orderList[i];
       if (_networkSoftFail || _cancelled) return;
@@ -461,7 +475,7 @@ class JdH5Connector implements PlatformConnector {
       _lastSyncYieldedIds.add('JD_${o.orderId}');
       yield Package(
         id: 'JD_${o.orderId}',
-        trackingNumber: detailTracking.isNotEmpty ? detailTracking : o.orderId,
+        trackingNumber: detailTracking,
         courier: courier,
         goodsName: o.goodsName.isNotEmpty ? o.goodsName : '京东商品快件',
         goodsImageUrl: o.imageUrl.isNotEmpty ? o.imageUrl : null,

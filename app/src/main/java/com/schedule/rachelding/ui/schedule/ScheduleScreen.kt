@@ -1,5 +1,16 @@
 package com.schedule.rachelding.ui.schedule
 
+import com.schedule.rachelding.ui.theme.cds.LifeTextButton
+
+import com.schedule.rachelding.ui.common.lifeTouch
+
+import com.schedule.rachelding.ui.theme.LifeActionIcon
+import com.schedule.rachelding.ui.theme.LifeLook
+import com.schedule.rachelding.ui.theme.LifeBadge
+import com.schedule.rachelding.ui.theme.LifeHeading
+import com.schedule.rachelding.ui.theme.LifeRoundAction
+import com.schedule.rachelding.ui.theme.CardWhite
+import androidx.compose.foundation.layout.heightIn
 import com.schedule.rachelding.data.local.coursesOn
 import com.schedule.rachelding.data.local.manualCourses
 import com.schedule.rachelding.data.local.slots
@@ -19,8 +30,6 @@ import com.schedule.rachelding.ui.theme.cds.CdsSpace
 import com.schedule.rachelding.ui.theme.cds.CdsLayout
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,10 +37,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -55,21 +62,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import com.schedule.rachelding.ui.navigation.WhileTabVisible
 import com.schedule.rachelding.ui.navigation.LocalPageActive
 import com.schedule.rachelding.ui.navigation.rememberPageTime
 import androidx.compose.runtime.remember
@@ -79,11 +80,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.schedule.rachelding.ui.theme.cds.CdsBrand
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -97,14 +96,8 @@ import com.schedule.rachelding.data.model.CourseNote
 import com.schedule.rachelding.data.model.PeriodTime
 import com.schedule.rachelding.ui.MainViewModel
 import com.schedule.rachelding.ui.LocalArrangeMode
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import com.schedule.rachelding.ui.theme.GlassControlColor
-import com.schedule.rachelding.ui.common.GlassBarState
 import com.schedule.rachelding.ui.theme.BrandGreen
-import com.schedule.rachelding.ui.theme.GlassEdge
 import com.schedule.rachelding.ui.theme.SheetColor
-import com.schedule.rachelding.ui.theme.GlassSurfaceColor
 import com.schedule.rachelding.ui.theme.InkDark
 import com.schedule.rachelding.ui.theme.InkGray
 import com.schedule.rachelding.ui.theme.InkMid
@@ -114,7 +107,6 @@ import com.schedule.rachelding.ui.theme.paletteFor
 import com.schedule.rachelding.ui.theme.paletteMapForCourses
 import java.time.LocalDate
 import java.time.LocalTime
-import kotlinx.coroutines.flow.collectLatest
 import com.schedule.rachelding.ui.common.SyncSystemBarIcons
 
 private val DAY_NAMES = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -136,7 +128,7 @@ private fun periodRangeText(pts: List<PeriodTime>, s: Int, e: Int): String {
 }
 
 /** 卡片仅顶部两角圆角，左右与底边铺满屏幕 */
-private val CardTopShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -227,15 +219,15 @@ fun ScheduleScreen(
 
     val displayName = settings.nickname.trim().ifBlank { "同学" }
     val hour = clock.hour
-    val (greetEmoji, greetingText) = when (hour) {
-        in 5..8 -> "☀️" to "早安，$displayName。"
-        in 9..11 -> "🌞" to "上午好，$displayName。"
-        in 12..13 -> "🍃" to "午安，$displayName。"
-        in 14..17 -> "🌤️" to "下午好，$displayName。"
-        in 18..19 -> "🌆" to "傍晚好，$displayName。"
-        in 20..21 -> "🌙" to "晚上好，$displayName。"
-        in 22..22 -> "🌃" to "晚安，$displayName。"
-        else -> "🌌" to "夜深了，$displayName。"
+    val greetingText = when (hour) {
+        in 5..8 -> "早安，$displayName"
+        in 9..11 -> "上午好，$displayName"
+        in 12..13 -> "午安，$displayName"
+        in 14..17 -> "下午好，$displayName"
+        in 18..19 -> "傍晚好，$displayName"
+        in 20..21 -> "晚上好，$displayName"
+        22 -> "晚安，$displayName"
+        else -> "夜深了，$displayName"
     }
 
     val courseStatus = remember(clock, settings, state.courseAdjustments) {
@@ -254,89 +246,67 @@ fun ScheduleScreen(
             .statusBarsPadding()
     ) {
         if (arrange == null) {
-        Spacer(Modifier.height(CdsSpace.hairline))
-
-        // ---- 头部：大 emoji（完全由天气决定）+ 问候 / 天气详情 ----
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = CdsSpace.lg),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                greetEmoji,
-                fontSize = 32.sp,
-                // ColorOS 等把 emoji 渲染成方形单色字形：强制用系统彩色 emoji 字体
-                fontFamily = FontFamily(android.graphics.Typeface.create("sans-serif-emoji", android.graphics.Typeface.NORMAL)),
-            )
-            Spacer(Modifier.width(CdsSpace.sm))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    greetingText,
-                    fontSize = CdsType.display,
-                    fontWeight = FontWeight.Bold,
-                    color = InkDark,
-                )
-                Spacer(Modifier.height(CdsSpace.hairline))
-                Text(
-                    weather?.let { w ->
-                        if (w.placeName.isNotBlank()) "${w.line} · ${w.placeName}" else w.line
-                    } ?: "",
-                    fontSize = CdsType.bodySm,
-                    color = InkGray,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            LifeHeading("课程", Modifier.padding(horizontal = 16.dp).padding(top = 4.dp)) {
+                Box(
+                    Modifier.clip(CircleShape)
+                        .lifeTouch().clickable(onClickLabel = "选择教学周") { showWeekSheet = true }
+                        .heightIn(min = 44.dp),
+                    contentAlignment = Alignment.Center,
+                ) { LifeBadge("第 ${state.week} 周") }
+                LifeRoundAction(CdsIcons.Add, "添加", { showPlusSheet = true })
             }
-            GlassCircleButton(CdsIcons.Add, "添加") { showPlusSheet = true }
-        }
-
-        // The status is local: no login, notification feed or network call.
-        courseStatus?.let { status ->
-            val shape = RoundedCornerShape(CdsRadius.xl)
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = CdsSpace.lg).padding(top = CdsSpace.sm)
-                    .background(GlassSurfaceColor, shape).border(1.dp, GlassEdge, shape)
-                    .padding(horizontal = CdsSpace.lg, vertical = CdsSpace.md),
-                verticalArrangement = Arrangement.spacedBy(CdsSpace.xs),
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(status.title, color = BrandGreen, fontSize = CdsType.bodySm, fontWeight = FontWeight.SemiBold)
-                Text(status.name, color = InkDark, fontSize = CdsType.title, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(listOf(status.timeText, status.place, status.teacher).filter { it.isNotBlank() }.joinToString(" · "),
-                    fontSize = CdsType.bodySm, color = InkMid, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        buildString {
+                            append(greetingText)
+                            weather?.let { w ->
+                                if (w.line.isNotBlank()) append(" · ${w.line}")
+                                if (w.placeName.isNotBlank()) append(" · ${w.placeName}")
+                            }
+                        },
+                        fontSize = 15.sp, lineHeight = 21.sp, color = InkGray,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(term.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontSize = 12.sp, lineHeight = 18.sp, color = InkGray)
+                }
+                Text(
+                    "查看作息", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    color = CdsBrand.ink,
+                    modifier = Modifier.clip(CircleShape)
+                        .lifeTouch().clickable { viewModel.openCalendar(selectedDate) }
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                )
             }
-        }
 
-        // ---- 周次上下文（二级信息） ----
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = CdsSpace.lg, vertical = CdsSpace.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "第 ${state.week} 周",
-                fontSize = CdsType.body,
-                fontWeight = FontWeight.SemiBold,
-                color = InkDark,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(CdsRadius.lg))
-                    .clickable { showWeekSheet = true }
-                    .padding(horizontal = CdsSpace.xs, vertical = CdsSpace.hairline),
-            )
-            Spacer(Modifier.width(CdsSpace.sm))
-            Text(
-                term.label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                fontSize = CdsType.caption, color = InkGray,
-            )
-            Text(
-                "查看作息", fontSize = CdsType.caption, color = BrandGreen,
-                modifier = Modifier.clip(RoundedCornerShape(CdsRadius.lg))
-                    .clickable { viewModel.openCalendar(selectedDate) }
-                    .padding(horizontal = CdsSpace.xs, vertical = CdsSpace.hairline),
-            )
-        }
+            // Two natural lines at phone width leave the evening row above
+            // the floating rail. Long metadata and accessibility fonts can wrap.
+            courseStatus?.let { status ->
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 7.dp)
+                        .background(CardWhite, LifeLook.inset)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(status.title, color = BrandGreen, fontSize = 13.sp, lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(status.timeText, color = InkMid, fontSize = 13.sp, lineHeight = 18.sp)
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text(status.name, color = InkDark, fontSize = 16.sp, lineHeight = 22.sp,
+                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val detail = listOf(status.place, status.teacher).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (detail.isNotEmpty()) Text(detail, color = InkMid, fontSize = 13.sp,
+                            lineHeight = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
         } else {
             // 排课模式下顶替问候与智能卡的窄条：把可视高度全部让给课表
             ArrangeTopBar(linked = settings.campusMode, onExit = { arrange = null })
@@ -363,14 +333,12 @@ fun ScheduleScreen(
             }
         }
 
-        // ---- 课表卡片：铺满左右与底部，仅顶部大圆角；左右拖拽切换周次 ----
+        // 保持五天/七天原宽度，白色分组仅覆盖单元格区域。
         Box(Modifier.weight(1f)) {
             Column(
                 Modifier
                     .fillMaxSize()
-                    .background(GlassSurfaceColor, CardTopShape)
-                    .border(1.dp, GlassEdge, CardTopShape)
-                    .clip(CardTopShape) // 子元素背景（表头/网格）不越过顶部圆角
+                    .clip(LifeLook.panel)
                     // 排课时不能再左右拖周次：横向手势要让给"拖着色块换天"
                     .then(
                         if (arrange == null && dragCourse == null) Modifier.pointerDragWeekSwitch { delta -> viewModel.changeWeek(delta) }
@@ -470,7 +438,7 @@ fun ScheduleScreen(
             Column(Modifier.padding(horizontal = CdsSpace.lg).padding(bottom = 28.dp)) {
                 Text("更多操作", fontSize = CdsType.title, fontWeight = FontWeight.SemiBold, color = InkDark)
                 Spacer(Modifier.height(CdsSpace.sm))
-                PlusAction(CdsIcons.Checkroom, "添加课程") {
+                PlusAction(CdsIcons.Add, "添加课程") {
                     showPlusSheet = false
                     arrange = buildArrangeState(courses, settings.termWeeks, state.week, settings.maxPeriod)
                 }
@@ -501,19 +469,10 @@ fun ScheduleScreen(
                     verticalArrangement = Arrangement.spacedBy(CdsSpace.sm),
                 ) {
                     TermCalculator.selectableTerms(term).forEach { t ->
-                        FilterChip(
+                        com.schedule.rachelding.ui.theme.cds.CdsChip(
+                            text = "${t.xnm}-${(t.xnm + 1) % 100} 第${t.term}学期",
                             selected = t == term,
-                            onClick = {
-                                viewModel.selectTerm(t)
-                                showWeekSheet = false
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = ChipBg,
-                                selectedContainerColor = ChipSelBg,
-                                labelColor = ChipText,
-                                selectedLabelColor = ChipSelText,
-                            ),
-                            label = { Text("${t.xnm}-${(t.xnm + 1) % 100} 第${t.term}学期") },
+                            onClick = { viewModel.selectTerm(t); showWeekSheet = false },
                         )
                     }
                 }
@@ -522,7 +481,7 @@ fun ScheduleScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("周次", fontSize = CdsType.body, fontWeight = FontWeight.SemiBold, color = InkDark)
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = {
+                    LifeTextButton(onClick = {
                         viewModel.jumpToday()
                         showWeekSheet = false
                     }) { Text("回到本周", color = BrandGreen) }
@@ -541,21 +500,10 @@ fun ScheduleScreen(
                     verticalArrangement = Arrangement.spacedBy(CdsSpace.sm),
                 ) {
                     for (w in 1..displayWeeks) {
-                        FilterChip(
+                        com.schedule.rachelding.ui.theme.cds.CdsChip(
+                            text = if (w == realWeek && !today.isBefore(termStart)) "本周($w)" else "$w",
                             selected = w == state.week,
-                            onClick = {
-                                viewModel.selectWeek(w)
-                                showWeekSheet = false
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = ChipBg,
-                                selectedContainerColor = ChipSelBg,
-                                labelColor = ChipText,
-                                selectedLabelColor = ChipSelText,
-                            ),
-                            label = {
-                                Text(if (w == realWeek && !today.isBefore(termStart)) "本周($w)" else "$w")
-                            },
+                            onClick = { viewModel.selectWeek(w); showWeekSheet = false },
                         )
                     }
                 }
@@ -769,7 +717,6 @@ private fun WeekAnimatedGrid(
         val we = ws.plusDays(6)
         val dow = today.takeIf { !it.isBefore(ws) && !it.isAfter(we) }
         val listScroll = rememberScrollState()
-        WhileTabVisible { SyncBarScrim(listScroll) }
         // 排课时把草稿时段滚进视野：点「加时段」会挑一段最近的空闲连堂，
         // 它可能落在屏幕外，不滚过去用户会以为按钮点了没反应
         val draftTop = draft?.slots?.getOrNull(draft.activeIndex)?.start
@@ -797,7 +744,7 @@ private fun WeekAnimatedGrid(
                 // 玻璃底栏 64dp + 外间距 + 上沿把手 14dp + 留白；排课时没有底栏。
                 val footer = if (draft != null) CdsSpace.sm else
                     WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
-                        64.dp + CdsSpace.sm + 14.dp + CdsSpace.md
+                        68.dp + 6.dp + 12.dp + CdsSpace.md
                 val bodyHeightPx = with(density) {
                     constraints.maxHeight - ScheduleHeaderHeight.roundToPx() - footer.roundToPx()
                 }
@@ -833,36 +780,6 @@ private fun WeekAnimatedGrid(
 // ---------------------------------------------------------------- 通用组件
 
 @Composable
-private fun GlassCircleButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
-        animationSpec = spring(stiffness = 500f),
-        label = "glassBtnScale",
-    )
-    Box(
-        Modifier
-            .size(44.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            // This fixed control never covers the grid. No second grid capture for a flat backdrop.
-            .background(GlassControlColor, CircleShape)
-            .border(1.dp, GlassEdge, CircleShape)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription, Modifier.size(20.dp), tint = InkDark)
-    }
-}
-
-@Composable
 private fun PlusAction(
     icon: ImageVector,
     title: String,
@@ -873,33 +790,13 @@ private fun PlusAction(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(CdsRadius.xl))
-            .clickable(onClick = onClick)
+            .lifeTouch().clickable(onClick = onClick)
             .padding(horizontal = CdsSpace.sm, vertical = CdsSpace.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = if (tint == InkDark) BrandGreen else tint)
+        LifeActionIcon(icon)
         Spacer(Modifier.width(CdsSpace.md))
         Text(title, fontSize = CdsType.body, color = tint)
-    }
-}
-
-/** 课表滚动 → 底栏遮罩联动（滚动时加深，静止回透） */
-@Composable
-private fun SyncBarScrim(scrollState: androidx.compose.foundation.ScrollState) {
-    androidx.compose.runtime.DisposableEffect(scrollState) {
-        onDispose { GlassBarState.scrimBoost = 0f }
-    }
-    LaunchedEffect(scrollState) {
-        snapshotFlow { scrollState.isScrollInProgress }
-            .collectLatest { scrolling ->
-                val target = if (scrolling) 1f else 0f
-                if (GlassBarState.scrimBoost == target) return@collectLatest
-                animate(
-                    initialValue = GlassBarState.scrimBoost,
-                    targetValue = target,
-                    animationSpec = tween(com.schedule.rachelding.ui.theme.cds.CdsMotion.durSlow),
-                ) { v, _ -> GlassBarState.scrimBoost = v }
-            }
     }
 }
 
@@ -972,7 +869,7 @@ private fun CourseDetailSheet(
                 }
                 // 编辑入口放在标题右侧：改的就是上面这几项信息，
                 // 放在「课程笔记」旁边会让人以为只能改笔记。
-                TextButton(onClick = onEdit) {
+                LifeTextButton(onClick = onEdit) {
                     Icon(CdsIcons.Edit, null, tint = BrandGreen, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(CdsSpace.xs))
                     Text("编辑课程", fontSize = CdsType.bodySm, color = BrandGreen)
@@ -1089,7 +986,7 @@ private fun SearchResultRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(CdsRadius.xl))
-            .clickable(onClick = onClick)
+            .lifeTouch().clickable(onClick = onClick)
             .padding(horizontal = CdsSpace.xs, vertical = CdsSpace.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {

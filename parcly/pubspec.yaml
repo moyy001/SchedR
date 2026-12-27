@@ -1,5 +1,5 @@
 name: pickup_app
-description: Parcly data and login module for the SchedR campus Android host
+description: Parcly data and login module for the SchedR-Pro Android host
 publish_to: 'none'
 version: 1.0.0+31
 

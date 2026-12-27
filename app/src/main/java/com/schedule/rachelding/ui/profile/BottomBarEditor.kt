@@ -1,7 +1,12 @@
 package com.schedule.rachelding.ui.profile
 
+import com.schedule.rachelding.ui.common.lifeTouch
+
+import com.schedule.rachelding.ui.theme.GlassSelectedColor
+import com.schedule.rachelding.ui.theme.GlassSurfaceColor
+import com.schedule.rachelding.ui.common.CampusTabInk
 import androidx.compose.animation.core.animateFloatAsState
-import com.schedule.rachelding.ui.theme.cds.CdsIcons
+import com.schedule.rachelding.ui.campusTabIcon
 import com.schedule.rachelding.ui.theme.cds.CdsType
 import com.schedule.rachelding.ui.theme.cds.CdsSpace
 import androidx.compose.foundation.background
@@ -20,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,17 +38,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.schedule.rachelding.data.local.BottomBarConfig
 import com.schedule.rachelding.data.local.TabId
@@ -95,13 +94,8 @@ fun BottomBarEditor(
     var barHeightPx by remember { mutableStateOf(0f) }
     var slotW by remember { mutableStateOf(0f) }
 
-    val view = LocalView.current
-    fun haptic() {
-        view.performHapticFeedback(
-            android.view.HapticFeedbackConstants.KEYBOARD_TAP,
-            android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING,
-        )
-    }
+    val selectionTick = com.schedule.rachelding.ui.common.rememberSelectionTick()
+    fun haptic() = selectionTick.tick()
 
     val visible = config.visible
     val hidden = config.hidden
@@ -291,16 +285,12 @@ fun BottomBarEditor(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
+                .height(68.dp)
                 // 背景与边框用 drawBehind 画，避免 clip 裁掉拖出边界的内容
                 .drawBehind {
-                    val radius = 20.dp.toPx()
+                    val radius = size.height / 2f
                     drawRoundRect(
-                        color = if (com.schedule.rachelding.ui.theme.IsDark) {
-                            com.schedule.rachelding.ui.theme.CardWhite
-                        } else {
-                            com.schedule.rachelding.ui.theme.CardWhite
-                        },
+                        color = GlassSurfaceColor,
                         size = Size(size.width, size.height),
                         cornerRadius = CornerRadius(radius, radius),
                     )
@@ -394,12 +384,12 @@ private fun CandidateChip(
                 if (dragging) BrandGreen.copy(alpha = 0.5f) else CdsBorder.hairline,
                 shape,
             )
-            .clickable(interactionSource = null, indication = null, onClick = onClick)
+            .lifeTouch().clickable(onClick = onClick)
             .padding(horizontal = CdsSpace.sm, vertical = CdsSpace.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            tabIcon(id),
+            campusTabIcon(id),
             contentDescription = TabId.label(id),
             tint = if (dragging) BrandGreen else InkGray,
             modifier = Modifier.size(18.dp),
@@ -420,27 +410,9 @@ private fun PreviewTab(
     selected: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val tint = if (selected) BrandGreen else InkMid
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            tabIcon(id),
-            contentDescription = TabId.label(id),
-            tint = tint,
-            modifier = Modifier.size(21.dp),
-        )
-        Spacer(Modifier.width(CdsSpace.xs))
-        Text(
-            TabId.label(id),
-            fontSize = CdsType.bodySm,
-            color = tint,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-        )
-    }
-}
-
-private fun tabIcon(id: String): ImageVector = when (id) {
-    TabId.COURSE -> CdsIcons.CalendarMonth
-    TabId.SCHEDULE -> CdsIcons.Schedule
-    TabId.EXPRESS -> CdsIcons.Inventory2
-    else -> CdsIcons.Person
+    val active = if (selected) Modifier.background(GlassSelectedColor, RoundedCornerShape(50)) else Modifier
+    CampusTabInk(
+        campusTabIcon(id), TabId.label(id), if (selected) BrandGreen else InkDark,
+        modifier.padding(4.dp).then(active),
+    )
 }

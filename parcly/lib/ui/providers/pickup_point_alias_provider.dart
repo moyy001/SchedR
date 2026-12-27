@@ -1,6 +1,7 @@
 /// 取件点别名表 Riverpod（P28-d）
 library;
 
+import '../../platform/storage/platform_auth_store.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/engine/station_grouping.dart';
@@ -31,6 +32,8 @@ class PickupPointAliasNotifier extends StateNotifier<Map<String, String>> {
 
 final pickupPointAliasesProvider =
     StateNotifierProvider<PickupPointAliasNotifier, Map<String, String>>((ref) {
+  final sub = PlatformAuthStore.changes.listen((_) => ref.invalidateSelf());
+  ref.onDispose(sub.cancel);
   return PickupPointAliasNotifier(ref.watch(pickupPointAliasStoreProvider));
 });
 

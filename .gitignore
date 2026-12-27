@@ -29,3 +29,39 @@ __pycache__/
 
 # 本地备份，不入库（只匹配根目录，别误伤 app/src/.../data/backup/）
 /backup/
+
+# Android, IDE and local delivery
+.idea/
+.vscode/
+*.iml
+*.aab
+*.apks
+*.idsig
+*.hprof
+*.db
+*.key
+*.pfx
+*.der
+*.zip
+*.bak
+*.orig
+*.swp
+.DS_Store
+Thumbs.db
+*.dpapi
+*.secrets
+service-account*.json
+google-services.json
+signing.properties
+.dart_tool/
+.pub-cache/
+.flutter-plugins-dependencies
+node_modules/
+/private/
+/artifacts/
+/delivery/
+/audit/
+/dist/
+/vault/
+/_site/
+/out/

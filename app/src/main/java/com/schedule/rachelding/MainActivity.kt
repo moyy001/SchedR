@@ -44,6 +44,10 @@ class MainActivity : ComponentActivity() {
 
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val currentTask = taskId
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            com.schedule.rachelding.data.local.LauncherAccess.hideReplacedHost(applicationContext, currentTask)
+        }
         handleWidgetIntent(intent)
         // 自动备份：一天最多一次，保留上限由 BackupManager 统一处理；失败静默，绝不挡主流程
         lifecycleScope.launch {
@@ -70,15 +74,12 @@ class MainActivity : ComponentActivity() {
         // 打开 App 即回写桌面 Widget（数据可能因同步/设置变化而过期）
         WidgetUpdater.requestUpdateAll(this)
         viewModel.onForeground()
-        com.aggapp.app.ui.ParclyEngine.foreground(true)
+        com.aggapp.app.ui.ParclyEngine.foreground(this, true)
     }
 
     override fun onStop() {
         super.onStop()
-        com.aggapp.app.ui.ParclyEngine.foreground(false)
-        if (!isChangingConfigurations) {
-            runCatching { (application as TimetableApp).container.iconStyle.applySelected() }
-        }
+        com.aggapp.app.ui.ParclyEngine.foreground(this, false)
     }
 
     /** 桌面 Widget 与快递深链 */

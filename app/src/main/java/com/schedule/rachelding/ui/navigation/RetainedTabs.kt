@@ -4,20 +4,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import ui.feice.mochi.anim.LocalMochiReduceMotion
+import ui.feice.mochi.navigation.MochiHistoryNavHost
+import ui.feice.mochi.navigation.rememberMochiNavigationHistory
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
 import com.schedule.rachelding.ui.theme.cds.CdsReduceMotion
 
-/** A hidden tab keeps its composition, but its collectors and back callbacks are stopped. */
+/** An outgoing page remains visible only for the depth transition; stop its collectors and Back callbacks. */
 private class TabOwner : LifecycleOwner {
     override val lifecycle = LifecycleRegistry(this)
     fun sync(parent: Lifecycle.State, active: Boolean) {
@@ -44,81 +42,35 @@ private fun TabPage(active: Boolean, content: @Composable () -> Unit) {
     }
     SideEffect { owner.sync(parent.currentState, current) }
     CompositionLocalProvider(LocalPageActive provides active, LocalLifecycleOwner provides owner) {
-        Box(Modifier.fillMaxSize()) { content() }
+        Box(Modifier.fillMaxSize().then(
+            if (active) Modifier else Modifier.clearAndSetSemantics {}
+        )) { content() }
     }
 }
 
 /**
- * Lazily visit the four native destinations. The independent express overlay is not a
- * fifth cached Activity. Only one page is placed, drawn and hit-tested at a time.
- * Do not animate a second, full-screen texture behind the moving lens.
+ * MochiHistoryNavHost drives the very same MochiTabPageTransition as MochiTabScaffold.
+ * Use its public host separately: two of the five destinations are full-screen
+ * Activities, and the timetable already owns horizontal week gestures.
+ * A single history slot makes selection a tab switch, not another Back entry.
+ * The caller owns saved tab state. Don't queue a delay or run a second animation.
  */
 @Composable
 internal fun RetainedTabs(
     selected: Int,
-    covered: Boolean,
-    mayPrepareCourses: Boolean,
-    touching: StateFlow<Boolean>,
+    covered: Boolean = false,
     content: @Composable (Int) -> Unit,
 ) {
-    val visible = displayedTab(selected, covered)
-    var visited by remember { mutableStateOf(listOf(visible)) }
-    val pages = if (visible in visited) visited else visited + visible
-    if (pages !== visited) SideEffect { visited = pages }
-    // Only after an uninterrupted rest on Home. Composition and measurement occur on
-    // separate frames; no invisible page is ever placed or submitted to RenderThread.
-    var prepared by remember { mutableIntStateOf(0) }
-    val idleHome = mayPrepareCourses && selected == 1 && visible == 1 && 0 !in pages
-    if (idleHome && prepared < 2) {
-        val lifecycle = LocalLifecycleOwner.current.lifecycle
-        LaunchedEffect(lifecycle, touching) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                touching.collectLatest { down ->
-                    if (!down) {
-                        delay(1600)
-                        if (prepared == 0) prepared = 1
-                        delay(200)
-                        prepared = 2
-                    }
-                }
-            }
+    val first = remember { selected.toString() }
+    val history = rememberMochiNavigationHistory(first, capacity = 1)
+    LaunchedEffect(history, selected) {
+        history.navigate(selected.toString())
+    }
+    val reduce = !CdsReduceMotion.enabled || !android.animation.ValueAnimator.areAnimatorsEnabled()
+    CompositionLocalProvider(LocalMochiReduceMotion provides if (reduce) true else null) {
+        MochiHistoryNavHost(history, Modifier.fillMaxSize(), handleBack = false) { route ->
+            val id = route.toInt()
+            TabPage(id == selected && !covered) { content(id) }
         }
     }
-    val preloading = prepared > 0 && 0 !in pages
-    val composed = if (preloading) pages + 0 else pages
-    val selectedIndex = pages.indexOf(visible)
-    Layout(
-        modifier = Modifier.fillMaxSize(),
-        content = {
-            composed.forEach { id ->
-                key(id) { TabPage(id == visible && !covered) { content(id) } }
-            }
-        },
-    ) { children, constraints ->
-        val page = children[selectedIndex].measure(constraints)
-        if (idleHome && preloading && prepared == 2) children.last().measure(constraints)
-        layout(page.width, page.height) {
-            page.placeWithLayer(0, 0)
-        }
-    }
-}
-
-/**
- * Give the lens its first frame before the page switch. A new choice cancels the previous
- * placement; neither a fixed timeout nor an obsolete intermediate screen is queued.
- * Express shares this timing, not the page cache: leaving a form still disposes its fields.
- */
-@Composable
-internal fun displayedTab(selected: Int, covered: Boolean = false): Int {
-    val animate = CdsReduceMotion.enabled
-    val visible by produceState(selected, selected, covered, animate) {
-        if (value != selected && !covered && animate &&
-            coroutineContext[MotionDurationScale]?.scaleFactor != 0f
-        ) {
-            withFrameNanos { }
-            withFrameNanos { }
-        }
-        value = selected
-    }
-    return visible
 }

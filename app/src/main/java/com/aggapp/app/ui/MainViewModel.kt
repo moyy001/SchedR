@@ -36,11 +36,14 @@ class MainViewModel(context: Context) : ViewModel() {
     private var watcher: Job? = null
     private var timer: Job? = null
     private val deadlines = mutableMapOf<Platform, Job>()
+    private val retries = mutableMapOf<Platform, Job>()
 
     private fun clear() {
         window.clear()
         deadlines.values.forEach { it.cancel() }
         deadlines.clear()
+        retries.values.forEach { it.cancel() }
+        retries.clear()
         mutable.value = IdCodeUiState(selected = state.value.selected)
         seconds.value = null
         showAll = false
@@ -72,6 +75,9 @@ class MainViewModel(context: Context) : ViewModel() {
 
     fun select(platform: Platform) {
         if (platform !in parcelPlatforms) return
+        if (!showAll && state.value.selected != platform) {
+            retries.remove(state.value.selected)?.cancel()
+        }
         chosen = true
         mutable.value = state.value.copy(selected = platform, needCainiaoActivate = false)
         seconds.value = null
@@ -91,22 +97,28 @@ class MainViewModel(context: Context) : ViewModel() {
         val platforms = if (showAll) parcelPlatforms else listOf(state.value.selected)
         for (p in platforms) {
             if (!force && p in state.value.codes) continue
-            val ticket = window.begin(p, ParclyEngine.state.value.identityBindings()) ?: continue
-            mutable.value = state.value.copy(
-                codes = state.value.codes - p, pending = window.loading(), issues = state.value.issues - p,
-            )
-            if (p == state.value.selected) seconds.value = null
-            deadlines[p] = viewModelScope.launch {
-                delay(18_000)
-                complete(ticket, null)
-            }
-            ParclyEngine.request("identity", p.parclyKey(), mapOf("boundAt" to ticket.binding), quiet = true) {
-                complete(ticket, it as? Map<*, *>)
-            }
+            if (!force && p in retries) continue
+            retries.remove(p)?.cancel()
+            issue(p, attempted = false)
         }
     }
 
-    private fun complete(ticket: CodeRequest, reply: Map<*, *>?) {
+    private fun issue(p: Platform, attempted: Boolean) {
+        val ticket = window.begin(p, ParclyEngine.state.value.identityBindings()) ?: return
+        mutable.value = state.value.copy(
+            codes = state.value.codes - p, pending = window.loading(), issues = state.value.issues - p,
+        )
+        if (p == state.value.selected) seconds.value = null
+        deadlines[p] = viewModelScope.launch {
+            delay(18_000)
+            complete(ticket, null, attempted)
+        }
+        ParclyEngine.request("identity", p.parclyKey(), mapOf("boundAt" to ticket.binding), quiet = true) {
+            complete(ticket, it as? Map<*, *>, attempted)
+        }
+    }
+
+    private fun complete(ticket: CodeRequest, reply: Map<*, *>?, attempted: Boolean) {
         if (!visible || !window.finish(ticket, ParclyEngine.state.value.identityBindings())) return
         val p = ticket.platform
         deadlines.remove(p)?.cancel()
@@ -115,12 +127,24 @@ class MainViewModel(context: Context) : ViewModel() {
         if (code != null) {
             mutable.value = old.copy(codes = old.codes + (p to code), pending = window.loading())
         } else {
-            val status = reply?.get("state")
+            val status = reply?.get("state") as? String
+            val retry = mayRetryIdentity(status, attempted, visible && (showAll || p == old.selected),
+                ParclyEngine.state.value.identityBindings()[p] == ticket.binding)
+            if (retry) {
+                retries[p] = viewModelScope.launch {
+                    delay(2_000)
+                    retries.remove(p)
+                    if (visible && (showAll || p == state.value.selected) &&
+                        ParclyEngine.state.value.identityBindings()[p] == ticket.binding) {
+                        issue(p, attempted = true)
+                    }
+                }
+            }
             val issue = when (status) {
                 "verify" -> "暂时无法出码，请先在平台确认账号状态"
                 "activate" -> "请先在淘宝开通菜鸟驿站服务"
                 "changed" -> "账号状态已变化，请刷新"
-                else -> "暂时无法获取身份码，请稍后重试"
+                else -> if (retry) "暂时无法取码，2 秒后自动重试一次" else "暂时无法获取身份码，请点刷新重试"
             }
             mutable.value = old.copy(
                 codes = old.codes - p, pending = window.loading(), issues = old.issues + (p to issue),

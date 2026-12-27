@@ -104,7 +104,7 @@ Future<bool> openPlatformLogin(
   final connectors = manager.realConnectors
       .where((c) => c.platformId == platform.toLowerCase())
       .toList();
-  unawaited(manager.syncWithConnectors(connectors));
+  unawaited(manager.syncWithConnectors(connectors, force: true));
   // P27-b：默认回首页（从设置进的也 pop 到根 Navigator）
   if (context.mounted) {
     Navigator.of(context).popUntil((route) => route.isFirst);

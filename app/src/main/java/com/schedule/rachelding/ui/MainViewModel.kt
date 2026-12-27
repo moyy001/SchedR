@@ -47,16 +47,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _bottomBar.value = container.bottomBar.save(config)
     }
 
-    /** 桌面图标样式 */
-    private val _iconStyle = MutableStateFlow(container.iconStyle.load())
-    val iconStyle: StateFlow<com.schedule.rachelding.data.local.AppIconStyle> = _iconStyle.asStateFlow()
-
-    /** 切换桌面图标。返回 false 表示系统拒绝（极少数 ROM 会拦） */
-    fun setIconStyle(style: com.schedule.rachelding.data.local.AppIconStyle): Boolean {
-        val ok = container.iconStyle.select(style)
-        if (ok) _iconStyle.value = style
-        return ok
-    }
     private fun homeTab() = CampusNavigation.home(_bottomBar.value.visible)
 
     // Tab changes must not invalidate data subscribers (root, settings, course grid and agenda).
@@ -79,8 +69,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             container.settings.flow.collect { settings ->
                 com.schedule.rachelding.ui.theme.ThemePreference.mode =
                     com.schedule.rachelding.ui.theme.ThemeMode.of(settings.themeMode)
-                com.schedule.rachelding.ui.theme.StylePreference.mode =
-                    com.schedule.rachelding.ui.theme.StyleMode.of(settings.styleMode)
+                com.schedule.rachelding.ui.theme.ThemePreference.glassEnabled = settings.glassEnabled
                 _state.update { old ->
                     val reset = !old.bootstrapped || old.term != settings.term ||
                         old.settings.firstDay != settings.firstDay
@@ -120,6 +109,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun calibrate(week: Int) = edit { s ->
         val monday = CampusConfig.monday(LocalDate.now()).minusWeeks(week - 1L)
         s.updateTerm { it.copy(firstMonday = monday.toEpochDay(), weeks = maxOf(it.weeks, week)) }
+    }
+    fun useExampleCourses(remove: Boolean) = edit {
+        if (remove) ExampleCourses.remove(it) else ExampleCourses.add(it)
     }
     fun setPeriodPreset(preset: PeriodPreset?) = edit { it.copy(periodPreset = preset?.name.orEmpty()) }
     fun setCalendar(transform: (CampusConfig) -> CampusConfig) = edit { it.copy(campus = transform(it.campus)) }
@@ -171,10 +163,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
 
-    fun setStyleMode(mode: com.schedule.rachelding.ui.theme.StyleMode) {
-        // 先落内存偏好，界面立即切换；随后写入设置供冷启动读取。
-        com.schedule.rachelding.ui.theme.StylePreference.mode = mode
-        viewModelScope.launch { container.settings.setStyleMode(mode.stored) }
+    fun setGlassEnabled(enabled: Boolean) {
+        com.schedule.rachelding.ui.theme.ThemePreference.glassEnabled = enabled
+        viewModelScope.launch { container.settings.setGlassEnabled(enabled) }
     }
 
     fun setThemeMode(mode: com.schedule.rachelding.ui.theme.ThemeMode) {

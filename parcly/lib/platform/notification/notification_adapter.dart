@@ -212,7 +212,7 @@ class NotificationAdapter {
     );
   }
 
-  Future<void> showArrivedNotification(Package package) async {
+  Future<void> showArrivedNotification(Package package, {bool Function()? active}) async {
     if (!await pickupNotificationsEnabled()) return;
     DebugTrace.separator('SHOW ARRIVED NOTIFICATION');
     debugPrint(
@@ -230,6 +230,7 @@ class NotificationAdapter {
       } catch (_) {}
     }
 
+    if (active != null && !active()) return;
     await _showNotification(
       id: notificationId,
       title: title,
@@ -289,7 +290,7 @@ class NotificationAdapter {
     return parts.join(' · ');
   }
 
-  Future<void> scheduleReminderNotification(Package package) async {
+  Future<void> scheduleReminderNotification(Package package, {bool Function()? active}) async {
     if (!await pickupNotificationsEnabled()) return;
     DebugTrace.separator('SCHEDULE REMINDER NOTIFICATION');
     debugPrint('[Notify] reminder courier=${package.effectiveCourier.shortName}');
@@ -306,6 +307,7 @@ class NotificationAdapter {
       } catch (_) {}
     }
 
+    if (active != null && !active()) return;
     await _scheduleNotification(
       id: notificationId,
       title: title,

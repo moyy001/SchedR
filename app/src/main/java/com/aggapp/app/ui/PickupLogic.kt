@@ -48,7 +48,11 @@ internal val ExpressItem.stationShortName: String?
 internal val ExpressItem.stateLabel: String
     get() = when (status) {
         ExpressStatus.WAIT_PICKUP -> "待取件"
-        ExpressStatus.IN_TRANSIT -> "运输中"
+        ExpressStatus.IN_TRANSIT -> when (shippingPhase) {
+            "pendingShipment" -> "待发货"
+            "delivering" -> "派送中"
+            else -> "运输中"
+        }
         ExpressStatus.PICKED -> "已完成"
         ExpressStatus.TIMEOUT -> "已超时"
         ExpressStatus.UNKNOWN -> "待更新"
@@ -115,13 +119,11 @@ internal class PickupBoardData(
 ) {
     val pendingCount = pending.sumOf { it.entries.size }
     val codeCount = pending.sumOf { group -> group.entries.count { it.code != null } }
-    val transitCount = transit.sumOf { it.entries.size }
+    private val open = transit.flatMap { it.entries }.filterIsInstance<PickupEntry.Parcel>()
+    val shipping = open.filterNot { it.item.shippingPhase == "pendingShipment" }
+    val awaitingDispatch = open.filter { it.item.shippingPhase == "pendingShipment" }
+    val transitCount = shipping.size
     val completedCount = completed.sumOf { it.entries.size }
-    fun groups(tab: ExpressTab) = when (tab) {
-        ExpressTab.WAIT -> pending
-        ExpressTab.TRANSIT -> transit
-        ExpressTab.PICKED -> completed
-    }
 }
 
 /** 同一份数据生成卡片、驿站小计和页首数量。平台结果陆续到达时也能即时去重。 */

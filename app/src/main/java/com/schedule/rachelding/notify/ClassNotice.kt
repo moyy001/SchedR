@@ -38,12 +38,16 @@ internal object ClassNotice {
     // Register two lessons ahead so a delayed tick or missed midnight is not the only
     // way the receiver can wake up for tomorrow. The receiver always reads a fresh plan.
     const val MAX_WAKE_ALARMS = 4
+    // A linked class has up to three remaining edges: recess, resume, finish.
+    // Keep these slots separate so they cannot evict the next two alert windows.
+    const val MAX_PHASE_ALARMS = 3
     data class Plan(
         val state: State?,
         val nextAtMs: Long?,
         val wakeAtMs: List<Long> = emptyList(),
+        val phaseAtMs: List<Long> = emptyList(),
     ) {
-        val refreshAtMs get() = nextAtMs?.takeUnless { it in wakeAtMs }
+        val refreshAtMs get() = nextAtMs?.takeUnless { it in wakeAtMs || it in phaseAtMs }
     }
 
     private data class Lesson(
@@ -103,14 +107,38 @@ internal object ClassNotice {
         val horizon = (last.toEpochDay() - today.toEpochDay()).coerceIn(0, 215).toInt()
         val upcoming = (candidates.asSequence().filter { it.startMs > clock } + lessons(2, horizon))
             .take(2).toList()
-        fun scheduled(state: State?, nextAt: Long): Plan {
+        // Ask the very same phase function as the UI at each successive boundary.
+        // This also handles evening study (a pause inside one period), custom bells
+        // and templates with more than two periods. A late callback skips old edges.
+        fun phaseEdges(lesson: Lesson): List<Long> = buildList {
+            val date = lesson.start.toLocalDate()
+            val times = settings.periodTimes(date)
+            var cursor = maxOf(now, lesson.start)
+            repeat(MAX_PHASE_ALARMS) {
+                val next = lesson.course.phase(times, cursor.toLocalTime())?.until
+                    ?.let { date.atTime(it) }?.takeIf { it > cursor }
+                val edge = minOf(next?.ms() ?: lesson.endMs, lesson.endMs)
+                if (edge <= (lastOrNull() ?: clock)) return@buildList
+                add(edge)
+                if (edge == lesson.endMs || next == null) return@buildList
+                cursor = next
+            }
+        }
+
+        fun scheduled(state: State?, nextAt: Long, liveLesson: Lesson? = null): Plan {
             val wake = buildList {
                 upcoming.forEach { lesson ->
                     if (before && lesson.windowMs > clock) add(lesson.windowMs)
                     if (during && lesson.startMs > clock) add(lesson.startMs)
                 }
             }.distinct().sorted().take(MAX_WAKE_ALARMS)
-            return Plan(state, nextAt, wake)
+            val transitions = when {
+                liveLesson == null -> emptyList()
+                // A before-only card still needs to be removed when the bell rings.
+                !during -> listOf(liveLesson.startMs)
+                else -> phaseEdges(liveLesson)
+            }.filterNot { it in wake }
+            return Plan(state, nextAt, wake, transitions)
         }
         if (during && current != null) {
             val phase = current.course.phase(settings.periodTimes(today), now.toLocalTime())
@@ -130,7 +158,7 @@ internal object ClassNotice {
                     "${current.place} · $detail", current.key, current.startMs, current.endMs, left,
                     if (intermission) "课间" else label, deadline, progress, inAlertMinute(current.startMs),
                 ),
-                tick(deadline),
+                tick(deadline), current,
             )
         }
         val future = candidates.firstOrNull { it.startMs > clock }
@@ -144,7 +172,7 @@ internal object ClassNotice {
                     ((clock - future.windowMs).toFloat() / advanceMs).coerceIn(0f, 1f),
                     inAlertMinute(future.windowMs),
                 ),
-                tick(future.startMs),
+                tick(future.startMs), future,
             )
         }
 

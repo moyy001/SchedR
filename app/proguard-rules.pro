@@ -36,3 +36,4 @@
 # Android notification small icon is referenced from the embedded Dart entry point.
 -keep class com.aggapp.app.ui.ParclyWebActivity { *; }
 -keep class com.aggapp.app.ui.PickupReminderWorker { public <init>(...); }
+-keep class com.schedule.rachelding.notify.ClassBoundaryWorker { public <init>(...); }

@@ -1,5 +1,7 @@
 package com.aggapp.app.ui
 
+import com.schedule.rachelding.ui.common.rememberCampusBarBackdrop
+import ui.feice.mochi.effect.glass.mochiBackdropSource
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,33 +26,36 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aggapp.app.di.AppGraph
 import com.aggapp.app.ui.theme.AggTheme
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.schedule.rachelding.ui.common.GlassTabBar
 import com.schedule.rachelding.ui.common.SyncSystemBarIcons
-import com.schedule.rachelding.ui.navigation.displayedTab
-import com.schedule.rachelding.ui.theme.cds.CdsSpace
+import com.schedule.rachelding.ui.navigation.RetainedTabs
+import androidx.compose.runtime.DisposableEffect
 import com.schedule.rachelding.ui.theme.cds.CdsSurface
 
-/**
- * 快递模块的宿主。
- *
- * 现在两种进入方式都能用：
- *   · 独立 Activity（历史入口，保留）；
- *   · SchedR 主界面里的覆盖层（走 EmilRoute）。
- * 两边都是 [AggScaffold]，状态栏沉浸与反色也在这里统一。
- */
+/** Same private in-task push/pop as the Life module. Accept a tab index only. */
 class MainActivity : ComponentActivity() {
-    override fun onResume() { super.onResume(); ParclyEngine.foreground(true) }
-    override fun onStop() { ParclyEngine.foreground(false); super.onStop() }
+    companion object {
+        private const val PAGE = "com.schedule.rachelding.extra.PARCEL_PAGE"
+
+        internal fun open(context: android.content.Context, page: Int) {
+            context.startActivity(android.content.Intent(context, MainActivity::class.java)
+                .putExtra(PAGE, page.coerceIn(0, 2)))
+        }
+    }
+
+    override fun onResume() { super.onResume(); ParclyEngine.foreground(this, true) }
+    override fun onStop() { ParclyEngine.foreground(this, false); super.onStop() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val initial = intent.getIntExtra(PAGE, 1).coerceIn(0, 2)
         setContent {
-            AggTheme {
-                SyncSystemBarIcons()
-                AggScaffold(onExit = { finish() })
+            com.schedule.rachelding.ui.theme.TimetableTheme {
+                AggTheme {
+                    SyncSystemBarIcons()
+                    AggScaffold(onExit = { finish() }, initialTab = initial)
+                }
             }
         }
     }
@@ -65,7 +70,7 @@ private val AggTabs = listOf(
 
 @Composable
 fun AggScaffold(
-    /** 关闭整个快递界面（覆盖层里由主界面接管；独立 Activity 里就是 finish） */
+    /** 从任一子页返回进入前的主页面。 */
     onExit: () -> Unit = {},
     /** 默认落在哪个 tab：0 身份码 / 1 快递 / 2 我的 —— 按需求默认快递 */
     initialTab: Int = 1,
@@ -77,43 +82,52 @@ fun AggScaffold(
     var accountTab by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf(com.aggapp.core.model.Platform.TAOBAO)
     }
-    val backdrop = rememberLayerBackdrop()
     val mainVm: MainViewModel = viewModel(factory = remember { AppGraph.mainFactory() })
 
     // 三个页面下按返回都退出整个界面，而不是回上一个 tab
     androidx.activity.compose.BackHandler(enabled = true) { onExit() }
 
+    // Keep identity codes out of the glass sample, even during the outgoing
+    // part of the transition. Never retain a bitmap or a hidden login form.
+    var codeMounted by remember { mutableStateOf(false) }
+    val barBackdrop = rememberCampusBarBackdrop(CdsSurface.s0).takeUnless { codeMounted || tab == 0 }
     Box(Modifier.fillMaxSize().background(CdsSurface.s0)) {
-        Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            when (displayedTab(tab)) {
-                0 -> IdCodeScreen(mainVm, onManage = { platform ->
-                    accountTab = platform
-                    tab = 2
-                })
-                2 -> MineScreen(initial = accountTab, onChoose = {
-                    accountTab = it
-                    mainVm.select(it)
-                })
-                else -> ExpressScreen(
-                    onOpenPlatformCode = { platform ->
-                        // 点包裹上的平台标识 → 切到身份码并选中该平台
-                        mainVm.select(platform)
-                        tab = 0
-                    },
-                )
+        Box(Modifier.fillMaxSize().mochiBackdropSource(barBackdrop)) {
+            RetainedTabs(selected = tab) { page ->
+                if (page == 0) DisposableEffect(Unit) {
+                    codeMounted = true
+                    onDispose { codeMounted = false }
+                }
+                when (page) {
+                    0 -> IdCodeScreen(mainVm, onManage = { platform ->
+                        accountTab = platform
+                        tab = 2
+                    })
+                    2 -> MineScreen(initial = accountTab, onChoose = {
+                        accountTab = it
+                        mainVm.select(it)
+                    })
+                    else -> ExpressScreen(
+                        onOpenPlatformCode = { platform ->
+                            // 点包裹上的平台标识 → 切到身份码并选中该平台
+                            mainVm.select(platform)
+                            tab = 0
+                        },
+                    )
+                }
             }
         }
 
         GlassTabBar(
             tabs = AggTabs,
+            backdrop = barBackdrop,
             selectedId = tab,
             onTabSelected = { tab = it },
-            backdrop = backdrop,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 8.dp)
                 .navigationBarsPadding()
-                .padding(bottom = CdsSpace.sm),
+                .padding(bottom = 12.dp),
         )
     }
 }

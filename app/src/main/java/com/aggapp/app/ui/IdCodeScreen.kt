@@ -1,5 +1,14 @@
 package com.aggapp.app.ui
 
+import com.schedule.rachelding.ui.common.lifeTouch
+
+import com.schedule.rachelding.ui.theme.LifeLook
+import com.schedule.rachelding.ui.theme.LifeRoundAction
+import com.schedule.rachelding.ui.theme.LifeTile
+import com.schedule.rachelding.ui.theme.cds.CdsSegmented
+import com.schedule.rachelding.ui.theme.cds.CdsButton
+import com.schedule.rachelding.ui.theme.cds.CdsButtonSize
+import androidx.compose.material.icons.filled.QrCode2
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -13,9 +22,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -25,19 +36,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Fullscreen
-import androidx.compose.material3.AssistChip
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -49,10 +54,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -60,7 +63,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -73,6 +75,8 @@ import com.schedule.rachelding.ui.theme.cds.CdsButtonVariant
 import com.schedule.rachelding.ui.theme.cds.CdsSpace
 import com.schedule.rachelding.ui.theme.cds.CdsType
 import com.aggapp.core.model.Platform
+import com.aggapp.core.model.CodeType
+import com.schedule.rachelding.data.pickup.IdentityCode as OfficialIdentity
 
 /** 从 Compose Context 找到宿主 Activity（全屏亮码改横屏/亮度用） */
 fun android.content.Context.findActivity(): android.app.Activity? {
@@ -140,21 +144,14 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
 
     AggPage(
         title = "身份码",
-        subtitle = "取件时出示 · 双击条码可放大",
+        subtitle = "取件时出示 · 双击身份码可放大",
         action = {
-            IconButton(onClick = { vm.refreshAll(force = true) }) {
-                if (state.loading) {
-                    CircularProgressIndicator(
-                        Modifier.size(22.dp),
-                        strokeWidth = 2.5.dp,
-                    )
-                } else {
-                    Icon(
-                        Icons.Filled.Refresh,
-                        "刷新",
-                        tint = com.schedule.rachelding.ui.theme.cds.CdsText.secondary,
-                    )
+            if (state.loading) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
                 }
+            } else {
+                LifeRoundAction(Icons.Filled.Refresh, "刷新", { vm.refreshAll(force = true) })
             }
         },
     ) { pagePad ->
@@ -167,67 +164,35 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 16.dp)
                     .padding(bottom = pagePad.calculateBottomPadding()),
             ) {
-                // ===== 平台切换：分段控件（选中白底浮起）=====
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        for (p in platforms) {
-                            val selected = p == state.selected
-                            val accent = Brand.PlatformColor[p] ?: MaterialTheme.colorScheme.primary
-                            Row(
-                                Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(
-                                        if (selected) MaterialTheme.colorScheme.surface else Color.Transparent
-                                    )
-                                    .clickable { vm.select(p) }
-                                    .padding(vertical = 8.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    p.label,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onSurface
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
-                            }
-                        }
-                    }
+                CdsSegmented(
+                    items = platforms.map { it.label },
+                    selectedIndex = platforms.indexOf(state.selected).coerceAtLeast(0),
+                    onSelect = { vm.select(platforms[it]) },
+                )
+                Spacer(Modifier.height(14.dp))
                 val code = state.codes[state.selected]
                 if (code == null) {
                     Card(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        shape = MaterialTheme.shapes.large,
+                        Modifier.fillMaxWidth(),
+                        shape = LifeLook.panel,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     ) {
                         Box(
-                            Modifier.fillMaxWidth().height(220.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 230.dp).padding(vertical = 24.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             val selected = state.selected
                             val binding = parcels.status(selected)
                             val manage = binding == Binding.NONE || binding == Binding.RELOGIN
                             Column(
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
+                              Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                              horizontalAlignment = Alignment.CenterHorizontally,
+                              verticalArrangement = Arrangement.spacedBy(12.dp),
+                           ) {
+                             LifeTile(Icons.Filled.QrCode2, LifeLook.blue, size = 48.dp)
                                 Text(
                                     when {
                                         parcels.startupError -> "快递服务暂不可用"
@@ -247,16 +212,27 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         style = MaterialTheme.typography.bodySmall,
                                     )
-                                    androidx.compose.material3.TextButton(onClick = { onManage(selected) }) {
-                                        Text("前往我的")
-                                    }
+                                  CdsButton("前往我的", { onManage(selected) },
+                                      Modifier.fillMaxWidth(), size = CdsButtonSize.LG)
                                 } else if (parcels.startupError || (parcels.ready && !state.loading)) {
-                                    androidx.compose.material3.TextButton(
+                                    TextButton(
                                         onClick = {
                                             if (parcels.startupError) ParclyEngine.enter(context)
                                             else vm.refreshAll(force = true)
                                         },
                                     ) { Text("重试") }
+                                    // Explicit fallback only. No tokens or identifiers leave this app.
+                                    if (selected == Platform.TAOBAO && selected in state.issues &&
+                                        OfficialIdentity.installed(context, OfficialIdentity.PKG_TAOBAO)) {
+                                        TextButton( onClick = {
+                                            if (!OfficialIdentity.openTaobao(context)) {
+                                                android.widget.Toast.makeText(
+                                                    context, "请到淘宝的菜鸟驿站页面出示身份码",
+                                                    android.widget.Toast.LENGTH_SHORT,
+                                                ).show()
+                                            }
+                                        }) { Text("打开淘宝身份码") }
+                                    }
                                 }
                             }
                         }
@@ -274,8 +250,8 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                                         onDoubleTap = { fullscreen = true },
                                     )
                                 },
-                            shape = MaterialTheme.shapes.large,
-                            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+                        shape = LifeLook.panel,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             colors = CardDefaults.cardColors(containerColor = Color.White),
                         ) {
                             Column(
@@ -301,22 +277,26 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                                 }
                                 Spacer(Modifier.height(16.dp))
 
-                                // 条码：缓存命中组合期直出，未命中后台渲染（v1.0.10 渲染管线）
-                                BarcodeImage(
-                                    content = code.content,
-                                    modifier = Modifier.fillMaxWidth().aspectRatio(10f / 3f),
-                                    contentDescription = "身份码条形码",
+                                val qr = code.type == CodeType.QR
+                                IdentityImage(
+                                    code = code,
+                                    modifier = if (qr) {
+                                        Modifier.widthIn(max = 284.dp).fillMaxWidth().aspectRatio(1f)
+                                    } else {
+                                        Modifier.fillMaxWidth().aspectRatio(10f / 3f)
+                                    },
                                 )
-                                Spacer(Modifier.height(16.dp))
-                                // 码号文字单独显示（对齐 H5 原版 displayValue:false）
-                                Text(
-                                    code.content,
-                                    fontSize = 20.sp,
-                                    letterSpacing = 3.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1A1B23),
-                                )
+                                if (!qr) {
+                                    Spacer(Modifier.height(16.dp))
+                                    Text(
+                                        code.content,
+                                        fontSize = 20.sp,
+                                        letterSpacing = 3.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF1A1B23),
+                                    )
+                                }
                                 Spacer(Modifier.height(12.dp))
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -392,9 +372,8 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                 if (state.loading) {
                     CircularProgressIndicator(Modifier.padding(12.dp), color = Color.White)
                 }
-                // 每个平台均分剩余高度（weight），条码 ContentScale.Fit 自适应，
-                // 免 verticalScroll——任何屏幕都无需上下滑动即可看到全部平台码
-                platforms.forEach { p ->
+                // Leave as much room as possible for active accounts, especially square QR codes.
+                platforms.filter { it in state.codes || it in state.pending || it in state.issues }.forEach { p ->
                     val code = state.codes[p]
                     Column(
                         Modifier
@@ -409,22 +388,23 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                             fontWeight = FontWeight.Bold,
                         )
                         if (code != null) {
-                            BarcodeImage(
-                                content = code.content,
+                            IdentityImage(
+                                code = code,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                                    .padding(horizontal = 24.dp),
-                                contentDescription = "${p.label}身份码条形码",
+                                    .padding(horizontal = 24.dp, vertical = 4.dp),
                             )
-                            Text(
-                                code.content,
-                                fontSize = 13.sp,
-                                letterSpacing = 2.sp,
-                                color = Color.White,
-                                fontFamily = FontFamily.Monospace,
-                                maxLines = 1,
-                            )
+                            if (code.type == CodeType.BARCODE) {
+                                Text(
+                                    code.content,
+                                    fontSize = 13.sp,
+                                    letterSpacing = 2.sp,
+                                    color = Color.White,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 1,
+                                )
+                            }
                         } else {
                             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                 Text(
@@ -446,11 +426,10 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
         }
     }
 
-    // ===== 全屏身份码（双击/按钮进入；单击任意处退出；白底黑码、自动最大亮度、条码旋转 90° 横向显示）=====
+    // ===== 全屏身份码：二维码保持正方形，条形码沿屏幕长边显示 =====
     if (fullscreen && state.codes[state.selected] != null) {
         val code = state.codes[state.selected]
-        // 全屏期间最大亮度（不旋转屏幕方向，条码本身旋转 90° 横向展示；
-        // DisposableEffect 退出时恢复原亮度）
+        // 全屏期间最大亮度，退出时恢复原亮度。
         val context = LocalContext.current
         val activity = remember(context) { context.findActivity() }
         DisposableEffect(Unit) {
@@ -481,46 +460,40 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                     .pointerInput(Unit) { detectTapGestures(onTap = { fullscreen = false }) },
                 contentAlignment = Alignment.Center,
             ) {
-                if (code != null) {
-                    // 关键：rotate(90f) 只做视觉旋转，布局约束仍是竖屏（宽=短边）。
-                    // 必须 BoxWithConstraints 显式把内容尺寸定为 宽=屏高、高=屏宽 再旋转，
-                    // 条码长度才能吃到屏幕长边，否则被短边限死显得小。
+                if (code != null && code.type == CodeType.QR) {
+                    // Keep the square upright and its white quiet zone unobstructed.
+                    IdentityImage(
+                        code = code,
+                        enlarged = true,
+                        modifier = Modifier.fillMaxSize().padding(16.dp),
+                    )
+                } else if (code != null) {
                     androidx.compose.foundation.layout.BoxWithConstraints(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
+                        val longEdge = if (maxHeight > maxWidth) {
+                            Modifier.requiredSize(width = maxHeight, height = maxWidth).rotate(90f)
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
                         Column(
+                            modifier = longEdge.padding(horizontal = 20.dp, vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .size(width = maxHeight, height = maxWidth)
-                                .rotate(90f),
                         ) {
-                            // 条码宽度铺满屏幕长边（fillMaxWidth），高度按位图比例自适应不变形
-                            // （FillBounds 会把 10:3 硬压成屏宽比导致条纹挤密变形）；
-                            // 渲染位图比例加高到 3000×1100，显示高度更大；码号一行小字贴屏幕底边
-                            Box(Modifier.fillMaxSize()) {
-                                BarcodeImage(
-                                    content = code.content,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .align(Alignment.Center),
-                                    width = 3000,
-                                    height = 1100,
-                                    contentDescription = "身份码条形码（全屏）",
-                                    contentScale = ContentScale.FillWidth,
-                                )
-                                Text(
-                                    code.content,
-                                    fontSize = 13.sp,
-                                    letterSpacing = 1.sp,
-                                    color = Color(0xFF1A1B23),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .padding(bottom = 2.dp),
-                                )
-                            }
+                            IdentityImage(
+                                code = code,
+                                enlarged = true,
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                            )
+                            Text(
+                                code.content,
+                                color = Color(0xFF1A1B23),
+                                fontSize = 13.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                            )
                         }
                     }
                 }
@@ -586,7 +559,7 @@ private fun CainiaoActivateDialog(onDismiss: () -> Unit, onNeverShow: () -> Unit
                         fontSize = CdsType.body,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
-                            .clickable { open(url) }
+                            .lifeTouch().clickable { open(url) }
                             .padding(vertical = CdsSpace.xs),
                     )
                 }

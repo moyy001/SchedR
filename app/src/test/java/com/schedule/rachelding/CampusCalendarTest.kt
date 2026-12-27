@@ -187,15 +187,15 @@ class CampusCalendarTest {
     }
 
     @Test fun navigationAndOldShortcutsAreSanitized() {
-        assertEquals(listOf("首页","课程","快递","我的"), BottomBarConfig().visible.map(TabId::label))
+        assertEquals(listOf("首页","课程","快递","生活","我的"), BottomBarConfig().visible.map(TabId::label))
         val stale = listOf("xuexitong", "homework", "notices", "exam", "ujing", "seat", "power", "grades", "express", "express")
         assertEquals(listOf("express"), QuickAppsConfig.sanitize(stale))
         assertEquals(listOf("express"), SheetToolsConfig.sanitize(stale))
         val fixed = BottomBarConfig(visible = stale, hidden = listOf("xuexitong", "course")).sanitized()
         assertEquals(listOf("express", "profile"), fixed.visible)
-        assertEquals(setOf("schedule", "course"), fixed.hidden.toSet())
+        assertEquals(setOf("schedule", "course", "life"), fixed.hidden.toSet())
         assertEquals(listOf("timetable","campus_calendar","express"), QuickAppsConfig.sanitize(listOf("homework")))
-        assertEquals(listOf("course","schedule","profile"), BottomBarConfig(
+        assertEquals(listOf("course","schedule","life","profile"), BottomBarConfig(
             visible = listOf("course","xuexitong","schedule","profile"), schema=1).migrated().sanitized().visible)
     }
 }

@@ -6,12 +6,17 @@ import java.util.Date
 import java.util.Locale
 
 internal object BackupPolicy {
+    // v2.1.101: same portable schema, different public package. The restore allowlist still applies.
+    fun accepts(source: String, target: String, schema: Int): Boolean = source == target ||
+        (target == "com.schedule.rachelding.campus.pro" &&
+            source == "com.schedule.rachelding.campus.share" && schema == 1)
+
     const val KEEP = 3
     private val archiveName = Regex("""(?:auto|backup)-\d{8}-\d{6}(?:-\d+)?\.zip""")
     // Only campus data is portable. Never copy tokens, WebView state or account stores.
     private val portable = setOf(
         "datastore/campus.preferences_pb", "course_adjustments.json", "course_notes.json",
-        "bottom_bar_config.json", "quick_apps.json", "icon_style.json", "sheet_tools.json",
+        "bottom_bar_config.json", "quick_apps.json", "sheet_tools.json",
     )
     private val noteImage = Regex("""notes/note_[0-9a-fA-F-]{36}\.jpg""")
 

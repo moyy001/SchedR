@@ -500,4 +500,3 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   // _issueKeyword 已由 resolvePlatformAuthStatus / platformIssueKeyword 取代
 }
-

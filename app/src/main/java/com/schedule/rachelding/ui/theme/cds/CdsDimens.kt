@@ -8,20 +8,20 @@ import androidx.compose.ui.unit.sp
 import com.schedule.rachelding.ui.theme.StylePreference
 
 /**
- * 圆角。四个候选依次是：经典 / 克制极简 / 质感强化 / 活泼校园风。
+ * 圆角。四个候选依次是：经典 / 克制极简 / 质感强化 / 轻乖。
  *
  * 克制极简刻意保持和经典一样的克制圆角（靠留白和字号取胜）；
  * 质感强化只放大一档（材质层次才是主角）；活泼风放到最大。
  */
 object CdsRadius {
-    val xs: Dp get() = StylePreference.pick(2.dp, 2.dp, 3.dp, 4.dp)
-    val sm: Dp get() = StylePreference.pick(4.dp, 4.dp, 6.dp, 6.dp)
-    val md: Dp get() = StylePreference.pick(6.dp, 6.dp, 8.dp, 10.dp)
-    val lg: Dp get() = StylePreference.pick(8.dp, 8.dp, 10.dp, 14.dp)
-    val panel: Dp get() = StylePreference.pick(10.dp, 10.dp, 14.dp, 16.dp)
-    val xl: Dp get() = StylePreference.pick(12.dp, 12.dp, 16.dp, 20.dp)
-    val xxl: Dp get() = StylePreference.pick(16.dp, 16.dp, 20.dp, 24.dp)
-    val bubble: Dp get() = StylePreference.pick(18.dp, 18.dp, 22.dp, 26.dp)
+    val xs: Dp get() = StylePreference.pick(4.dp, 4.dp, 5.dp, 6.dp)
+    val sm: Dp get() = StylePreference.pick(6.dp, 6.dp, 8.dp, 8.dp)
+    val md: Dp get() = StylePreference.pick(10.dp, 10.dp, 12.dp, 12.dp)
+    val lg: Dp get() = StylePreference.pick(14.dp, 12.dp, 16.dp, 16.dp)
+    val panel: Dp get() = StylePreference.pick(22.dp, 18.dp, 24.dp, 24.dp)
+    val xl: Dp get() = StylePreference.pick(24.dp, 20.dp, 26.dp, 26.dp)
+    val xxl: Dp get() = StylePreference.pick(28.dp, 24.dp, 28.dp, 28.dp)
+    val bubble: Dp get() = StylePreference.pick(28.dp, 24.dp, 28.dp, 28.dp)
     val composer: Dp get() = StylePreference.pick(20.dp, 20.dp, 24.dp, 28.dp)
     val pill: Dp = 999.dp
 
@@ -45,7 +45,7 @@ object CdsRadius {
 
 /** 控件高度阶梯 */
 object CdsSize {
-    val control: Dp get() = StylePreference.pick(30.dp, 32.dp, 30.dp, 34.dp)
+    val control: Dp get() = StylePreference.pick(36.dp, 36.dp, 36.dp, 36.dp)
     val controlNested: Dp get() = StylePreference.pick(21.dp, 22.dp, 21.dp, 24.dp)
     val icon: Dp get() = StylePreference.pick(19.dp, 20.dp, 19.dp, 20.dp)
     val iconSm: Dp get() = StylePreference.pick(16.dp, 17.dp, 16.dp, 18.dp)
@@ -54,7 +54,7 @@ object CdsSize {
     val btnXs: Dp get() = StylePreference.pick(26.dp, 28.dp, 26.dp, 28.dp)
     val btnSm: Dp get() = StylePreference.pick(30.dp, 32.dp, 30.dp, 32.dp)
     val btnMd: Dp get() = StylePreference.pick(34.dp, 36.dp, 34.dp, 36.dp)
-    val btnLg: Dp get() = StylePreference.pick(40.dp, 44.dp, 40.dp, 44.dp)
+    val btnLg: Dp get() = StylePreference.pick(48.dp, 48.dp, 48.dp, 48.dp)
 }
 
 /**
@@ -65,12 +65,12 @@ object CdsSize {
  */
 object CdsType {
     // 四种风格字号一致（统一用经典档），风格差异只体现在圆角、留白、颜色与材质上。
-    val body: TextUnit = 13.sp
-    val bodySm: TextUnit = 12.sp
+    val body: TextUnit = 14.sp
+    val bodySm: TextUnit = 13.sp
     val caption: TextUnit = 11.sp
-    val label: TextUnit = 12.sp
-    val title: TextUnit = 15.sp
-    val titleLg: TextUnit = 17.sp
+    val label: TextUnit = 13.sp
+    val title: TextUnit = 16.sp
+    val titleLg: TextUnit = 18.sp
     val display: TextUnit = 22.sp
     val numLg: TextUnit = 26.sp
 

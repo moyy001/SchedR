@@ -1,27 +1,19 @@
 package com.schedule.rachelding.ui.theme.cds
 
+import com.schedule.rachelding.ui.theme.SageBg
+import com.schedule.rachelding.ui.theme.CardWhite
+import com.schedule.rachelding.ui.theme.FillSubtle
+import com.schedule.rachelding.ui.theme.FillRaised
+import com.schedule.rachelding.ui.theme.InkDark
+import com.schedule.rachelding.ui.theme.InkMid
+import com.schedule.rachelding.ui.theme.InkGray
+import com.schedule.rachelding.ui.theme.Hairline
+import com.schedule.rachelding.ui.theme.BrandGreen
+import com.schedule.rachelding.ui.theme.BrandGreenSoft
 import androidx.compose.ui.graphics.Color
 import com.schedule.rachelding.ui.theme.IsDark
 
-/**
- * CDS 颜色令牌（对应 open-claude-ui 的 --cds-* 语义层）。
- *
- * ── 与 Claude 原版的差异（按主人决定 B 方案）──────────────────────
- * 原版品牌色是陶土橙 #d97757，本 App 保留深蓝 #174B8E 作为 brand，
- * **只借用 CDS 的结构**：Surface 四层阶梯、反相别名、双角色纪律、双层阴影。
- *
- * ── 核心机制：反相别名（inverting alias）──────────────────────────
- * 原版最关键的一条设计：正文色不写死黑/白，而是写 neutral-900，
- * 这个别名在明色指向黑、暗色指向白。于是同一行声明自动适配双模。
- * 这里用 [Neutral] 系列复刻同一机制。
- *
- * ── 双角色纪律 ────────────────────────────────────────────────────
- * brand 与 accent 是两种角色，不混用：
- *   brand  本 App 深蓝 #174B8E，明暗不变（用于主要操作）
- *   accent 蓝色 #2a78d6，明暗不变（用于链接、焦点环）
- */
-
-// ── 1. 原始阶（raw ramp）：中性灰 35 级里取本 App 实际要用的档 ──
+/** 主题别名延用校园版 CDS 的命名，浅深色统一由宿主切换。 */
 object Gray {
     val G0 = Color(0xFFFFFFFF)  // ux:ignore
     val G10 = Color(0xFFFBFBFC)  // ux:ignore
@@ -42,37 +34,37 @@ object Gray {
 /** 品牌色相家族（本 App 深蓝，替代原版的 clay 陶土） */
 object Blue {
     val B250 = Color(0xFF86B6EF)  // ux:ignore
-    val B400 = Color(0xFF174B8E)   // 主品牌（原 BrandGreen）  // ux:ignore
-    val B450 = Color(0xFF174B8E)  // ux:ignore
-    val B500 = Color(0xFF2A78D6)   // accent  // ux:ignore
+    val B400 = Color(0xFF0087FE)   // 主品牌（原 BrandGreen）  // ux:ignore
+    val B450 = Color(0xFF0087FE)  // ux:ignore
+    val B500 = Color(0xFF348AF6)   // accent  // ux:ignore
     val B600 = Color(0xFF132C4F)   // 深压暗面  // ux:ignore
 }
 
 /** 语义角色色（原版九色相里本 App 用到的那几个） */
 object Role {
     val Red450 = Color(0xFFD03B3B)      // danger  // ux:ignore
-    val Green450 = Color(0xFF009300)    // success  // ux:ignore
+    val Green450 = Color(0xFF36BA68)    // success  // ux:ignore
     val Yellow200 = Color(0xFFFAB219)   // warning  // ux:ignore
     val Violet450 = Color(0xFF7161E0)   // pro  // ux:ignore
 }
 
 // ── 2. 反相别名：明色指向深灰，暗色指向浅灰 ──
 /** 正文色：明色近黑，暗色近白。这是整套系统的枢纽。 */
-val Neutral900: Color get() = if (IsDark) Gray.G50 else Gray.G900
+val Neutral900: Color get() = InkDark
 val Neutral800: Color get() = if (IsDark) Gray.G100 else Gray.G800
-val Neutral600: Color get() = if (IsDark) Gray.G200 else Gray.G600
-val Neutral400: Color get() = if (IsDark) Gray.G400 else Gray.G400
+val Neutral600: Color get() = InkMid
+val Neutral400: Color get() = InkGray
 
 // ── 3. Surface 四层阶梯（原版核心：微对比而非大反差）──
 object CdsSurface {
     /** 页面画布：明 #f9f9f7 / 暗 #0b0b0b */
-    val s0: Color get() = if (IsDark) Gray.G900 else Gray.G20
+    val s0: Color get() = SageBg
     /** 侧栏、次级卡片：明 #fcfcfb / 暗 #151515 */
-    val s1: Color get() = if (IsDark) Gray.G850 else Gray.G10
+    val s1: Color get() = FillSubtle
     /** 输入条、对话框背板：明 #ffffff / 暗 #1a1a19 */
-    val s2: Color get() = if (IsDark) Gray.G830 else Gray.G0
+    val s2: Color get() = CardWhite
     /** 悬浮层、激活态：明 #ffffff / 暗 #20201f */
-    val s3: Color get() = if (IsDark) Gray.G800 else Gray.G0
+    val s3: Color get() = CardWhite
 
     val panel: Color get() = s2
     val popover: Color get() = s3
@@ -83,7 +75,7 @@ object CdsText {
     val primary: Color get() = Neutral900
     val secondary: Color get() = Neutral600
     /** 原版刻意的固定中性色：明暗同值，不随 neutral 翻转 */
-    val muted: Color get() = Gray.G400
+    val muted: Color get() = InkGray
     val disabled: Color get() = alpha4
 }
 
@@ -122,8 +114,7 @@ object CdsBorder {
     // 发丝边：从 6% 提到 16%。
     // 因为画布与卡片改成「微对比」（差 14 点），边界主要靠这条线承担，
     // 6% 太淡看不出，16% 对卡片是 1.63:1，清晰但不生硬。
-    val hairline: Color get() =
-        if (IsDark) Color.White.copy(alpha = 0.13f) else Color.Black.copy(alpha = 0.16f)
+    val hairline: Color get() = Hairline
 }
 
 // ── 7. on-* 不是白色常量（原版明确警告）──
@@ -150,44 +141,14 @@ object CdsOn {
 //   实心填充（按钮底）仍用 #174B8E 配白字（8.5:1）。
 // ══════════════════════════════════════════════════════════════════
 object CdsBrand {
-    /** 品牌文字 / 图标 / 链接：深色下自动提亮，保证 4.5:1 以上 */
-    val ink: Color get() = if (IsDark) Color(0xFF8AB4F0) else Blue.B400  // ux:ignore
-
-    /**
-     * 品牌实心填充（主按钮底、选中胶囊底）。
-     *
-     * ★ 深色下不能直接用 #174B8E：它对 #0B0B0B 画布只有 2.25:1，
-     *   实心按钮的边界会糊进背景。深色抬到 #2A5FA8（3.06:1 边界、
-     *   配白字 6.4:1），浅色仍是品牌原色。
-     */
-    val fill: Color get() = if (IsDark) Color(0xFF2A5FA8) else Blue.B400  // ux:ignore
-
-    /** 实心填充上的前景 */
+    val ink: Color get() = if (IsDark) Color(0xFF74B6FF) else Color(0xFF0872D4)
+    val fill: Color get() = if (IsDark) Color(0xFF167DE3) else Blue.B400
     val onFill: Color get() = Color.White
-
-    /** 品牌淡底（次级按钮、选中行底、徽章底） */
-    val soft: Color get() = if (IsDark) Blue.B600 else Color(0xFFE8EDF4)  // ux:ignore
-
-    /** 淡底上的前景 */
-    val onSoft: Color get() = if (IsDark) Color(0xFFA8CFFF) else Blue.B400  // ux:ignore
-
-    /** 品牌描边（选中态边框、焦点环） */
-    val border: Color get() = if (IsDark) Color(0xFF2E5AAC) else Color(0xFFBBD0EA)  // ux:ignore
+    val soft: Color get() = BrandGreenSoft
+    val onSoft: Color get() = ink
+    val border: Color get() = BrandGreen.copy(alpha = 0.28f)
 }
 
-// ══════════════════════════════════════════════════════════════════
-// 语义状态色
-//
-// 改造前 UI 层散着 5 种危险红（#D8402F / #D64541 / #D2483F / #C53030 / #D93B3B）
-// 和 3 种蓝，同一个「出错」在不同页面长得不一样。这里收敛成四个角色，
-// 每个角色给「文字色 + 淡底」两档，明暗各一套。
-//
-// 取值按 WCAG 2.2 AA 校过：文字档对白底 / 深色画布都 ≥ 4.5:1。
-//   danger  明 #C53030（5.5:1） 暗 #FF6B61（7.1:1）
-//   success 明 #007A00（5.6:1） 暗 #4ADE80（9.9:1）
-//   warning 明 #9A6700（4.8:1） 暗 #FAB219（11.4:1）
-//   info    明 #1F66C0（5.6:1） 暗 #8AB4F0（9.2:1）
-// ══════════════════════════════════════════════════════════════════
 object CdsRole {
     val danger: Color get() = if (IsDark) Color(0xFFFF6B61) else Color(0xFFC53030)  // ux:ignore
     val dangerSoft: Color get() = if (IsDark) Color(0xFF3A1E1E) else Color(0xFFFDECEC)  // ux:ignore
@@ -221,15 +182,15 @@ object CdsPalette {
     /** profile · other · 浅 #ff9b95 / 深 #ff9b95 */
     val profileToneRed: Color get() = Color(0xFFFF9B95)  // ux:ignore
     /** root · other · 浅 #9aa3b2 / 深 #9aa3b2 */
-    val rootToneBlue: Color get() = Color(0xFF9AA3B2)  // ux:ignore
+    val rootToneBlue: Color get() = InkDark
     /** schedule · bg · 浅 #f7f7f9 / 深 #16161a */
-    val scheduleCourseActionShBgBlue: Color get() = if (IsDark) Color(0xFF16161A) else Color(0xFFF7F7F9)  // ux:ignore
+    val scheduleCourseActionShBgBlue: Color get() = SageBg
     /** schedule · fg · 浅 #2a1a1a / 深 #af8787 */
     val scheduleCourseActionShFgRed: Color get() = if (IsDark) Color(0xFFAF8787) else Color(0xFF2A1A1A)  // ux:ignore
     /** schedule · bg · 浅 #e2e2e8 / 深 #303037 */
-    val scheduleCourseCardBgBlue: Color get() = if (IsDark) Color(0xFF303037) else Color(0xFFE2E2E8)  // ux:ignore
+    val scheduleCourseCardBgBlue: Color get() = FillRaised
     /** schedule · bg · 浅 #ededf0 / 深 #26262b */
-    val scheduleCourseCardBgGray: Color get() = if (IsDark) Color(0xFF26262B) else Color(0xFFEDEDF0)  // ux:ignore
+    val scheduleCourseCardBgGray: Color get() = FillSubtle
     /** schedule · other · 浅 #805ad5 / 深 #805ad5 */
     val scheduleNoteKindChipToneViolet: Color get() = Color(0xFF805AD5)  // ux:ignore
     /** discover、stats · bg · 浅 #1f2430 / 深 #eff0f3 */
@@ -239,7 +200,7 @@ object CdsPalette {
     /** discover、stats · bg · 浅 #9aa3b2 / 深 #828a9a */
     val sharedBgBlue3: Color get() = if (IsDark) Color(0xFF828A9A) else Color(0xFF9AA3B2)  // ux:ignore
     /** discover、stats · bg · 浅 #ffffff / 深 #1c1c20 */
-    val sharedBgGray: Color get() = if (IsDark) Color(0xFF1C1C20) else Color(0xFFFFFFFF)  // ux:ignore
+    val sharedBgGray: Color get() = CardWhite
     /** discover、stats · bg · 浅 #179669 / 深 #7fdca8 */
     val sharedBgGreen: Color get() = if (IsDark) Color(0xFF7FDCA8) else Color(0xFF179669)  // ux:ignore
     /** discover、stats · bg · 浅 #d43c3c / 深 #f19994 */
@@ -247,7 +208,7 @@ object CdsPalette {
     /** friends、study · other · 浅 #d14343 / 深 #d14343 */
     val sharedFriendMenuDialToneRed: Color get() = Color(0xFFD14343)  // ux:ignore
     /** discover、root、stats · other · 浅 #4e6ef2 / 深 #4e6ef2 */
-    val sharedGlassBottomBarToneBlue: Color get() = Color(0xFF4E6EF2)  // ux:ignore
+    val sharedGlassBottomBarToneBlue: Color get() = BrandGreen
     /** discover、stats · other · 浅 #ffc96b / 深 #ffc96b */
     val sharedToneAmber: Color get() = Color(0xFFFFC96B)  // ux:ignore
     /** stats · bg · 浅 #3a54d4 / 深 #a8bdf8 */

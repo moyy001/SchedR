@@ -1,4 +1,4 @@
-SchedR 校园版 / 开源许可说明
+SchedR-Pro / 开源许可说明
 
 SchedR 原有代码采用 MIT 协议。含 Parcly 模块的组合版本按 GNU GPL v3 提供；各组件保留原许可。
 
@@ -7,6 +7,7 @@ SchedR 原有代码采用 MIT 协议。含 Parcly 模块的组合版本按 GNU G
 - Kotlin / kotlinx.serialization：Apache-2.0
 - OkHttp / Okio：Apache-2.0
 - backdrop / shapes：Apache-2.0
+- Mochi Compose 0.7.0：Apache-2.0（https://github.com/feice11/mochi-compose）；按压与弹簧参数适配五项导航。
 
 字段命名参考 new-school-sdk（MIT，Copyright (c) 2018 dairoot）：
 本项目的课表字段命名与该 SDK 的解析结果保持一致，但未复制其代码。
@@ -21,8 +22,40 @@ SchedR 原有代码采用 MIT 协议。含 Parcly 模块的组合版本按 GNU G
 - 购物平台同步、网页登录与相应设置来自 Granter-z/parcly（GPL v3）。
   https://github.com/Granter-z/parcly/tree/7f38825efbcb4be1c6d1fbedffea7601fdfc1311
   适配：2026-12-22，在校园版内嵌三平台引擎，复用原生界面，适配存储、通知与登录返回。
-  对应源码和修改说明随本地 SchedR-Campus.zip 提供；许可全文见下。
+  对应源码和修改说明：https://github.com/moyy001/SchedR-Pro/releases；许可全文见下。
 - Flutter（BSD-3-Clause）和 Dart 依赖的许可见 assets/flutter_assets/NOTICES.Z。
+
+## 扫一扫 · 设备码兼容参考
+
+校园版沿用本机 CDS 界面，使用 Android Camera2 与 ZXing Core 3.5.3（Apache-2.0）本地识别。
+参考字段及交互，未引入第三方登录、下单、设备控制或代理服务：
+- yin-hush / ShowerLite（设备链接中的 goodsId、skuId 与兼容字段）
+  https://github.com/yin-hush/ShowerLite/blob/c596924bce92409188510fc699e624a21c7d6f3f/app/src/main/java/com/yinhush/showerlite/PangGuaiApi.java
+- Foxley-0 / YiShuiTong（胖乖 SN、NQT、域名校验与本机扫码思路，MIT）
+  https://github.com/Foxley-0/YiShuiTong/blob/9c72275e4313dd6b2e1931f43bde658d2d081421/minimal/app/src/main/java/com/life798/mini/scan/QrParser.kt
+- ZXing：https://github.com/zxing/zxing
+
+MIT License
+
+Copyright (c) 2026 nocookies111
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ## Apache License 2.0
 

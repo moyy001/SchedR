@@ -1,20 +1,25 @@
 package com.schedule.rachelding.ui.profile
 
+import com.schedule.rachelding.ui.common.lifeTouch
+
+import com.schedule.rachelding.ui.theme.InkDark
+import com.schedule.rachelding.ui.theme.InkGray
+import com.schedule.rachelding.ui.theme.LifeLook
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
-import com.schedule.rachelding.ui.theme.cds.cdsTopHighlight
 import com.schedule.rachelding.ui.theme.cds.CdsIcons
 import com.schedule.rachelding.ui.theme.cds.CdsType
 import com.schedule.rachelding.ui.theme.cds.CdsSpace
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import com.schedule.rachelding.ui.life.LifeEntry
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -37,8 +42,6 @@ fun ProfileScreen(
     fun go(next: ProfilePage) { stack = pushProfilePage(stack, next) }
     fun back() { stack = popProfilePage(stack) }
     var editor by rememberSaveable { mutableStateOf<String?>(null) }
-    /** 桌面图标当前样式（ViewModel 的独立 StateFlow，不在 state 里） */
-    val currentIconStyle by viewModel.iconStyle.collectAsStateWithLifecycle()
     /** 减少动效开关的本地重组触发器 */
     var reduceMotionTick by remember { mutableIntStateOf(0) }
     val s = state.settings
@@ -63,21 +66,19 @@ fun ProfileScreen(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(com.schedule.rachelding.ui.theme.cds.CdsRadius.xxl))
-                                    .background(CardWhite).cdsTopHighlight()
-                                    .border(
-                                        0.5.dp,
-                                        com.schedule.rachelding.ui.theme.cds.CdsBorder.hairline,
-                                        RoundedCornerShape(com.schedule.rachelding.ui.theme.cds.CdsRadius.xxl),
-                                    )
-                                    .clickable { go(ProfilePage.ACCOUNT) }.padding(CdsSpace.lg),
+                            .clip(LifeLook.panel)
+                            .background(CardWhite)
+                            .lifeTouch().clickable { go(ProfilePage.ACCOUNT) }
+                            .padding(horizontal = 16.dp, vertical = 18.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(CdsSpace.md),
                             ) {
                                 StudentAvatar(name)
                                 Column(Modifier.weight(1f)) {
-                                    Text(name, color = InkDark, fontSize = CdsType.titleLg, fontWeight = FontWeight.Bold)
-                                    Text(weekText, color = InkGray, fontSize = CdsType.bodySm, modifier = Modifier.padding(top = CdsSpace.xs))
+                            Text(name, color = InkDark, fontSize = 18.sp, lineHeight = 24.sp,
+                                fontWeight = FontWeight.SemiBold)
+                            Text(weekText, color = InkGray, fontSize = 14.sp,
+                                modifier = Modifier.padding(top = 4.dp))
                                 }
                                 Icon(CdsIcons.AutoMirroredKeyboardArrowRight, null, tint = InkGray)
                             }
@@ -87,9 +88,23 @@ fun ProfileScreen(
                                     viewModel.openCalendar()
                                 }
                             }
-                            SettingsSection("校园服务") {
-                                SettingsItem("快递账户", CdsIcons.LocalShipping, "管理快递登录") { viewModel.openExpress(2) }
+                            val context = LocalContext.current
+                            val hasLife = LifeEntry.installedInBuild()
+                            SettingsSection("账号管理") {
+                                SettingsItem("快递账号", CdsIcons.LocalShipping, "淘宝、京东、拼多多", divider = hasLife) {
+                                    viewModel.openExpress(2)
+                                }
+                                if (hasLife) {
+                                    SettingsItem("胖乖生活", CdsIcons.WaterDrop, "管理生活账号和订单") {
+                                        if (!LifeEntry.open(context, account = true)) {
+                                            android.widget.Toast.makeText(
+                                                context, "暂时无法打开生活账号，请稍后重试", android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    }
+                                }
                             }
+                            AppearanceSection(s, viewModel)
                             SettingsSection("其他") {
                                 SettingsItem("应用设置", CdsIcons.Settings, divider = true) { go(ProfilePage.APP) }
                                 SettingsItem("使用引导", CdsIcons.AutoMirroredList, "学期、校园服务和外观", divider = true) {
@@ -134,7 +149,8 @@ fun ProfileScreen(
                             }
                             SettingsSection {
                                 SettingsItem("管理已添加课程", CdsIcons.AutoMirroredList,
-                                    "点课程名可编辑") { go(ProfilePage.COURSES) }
+                                    if (s.campusMode && s.customCourses.isEmpty())
+                                        "自行添加，或导入示例课程" else "点课程名可编辑") { go(ProfilePage.COURSES) }
                             }
                             ClassReminderSettings(viewModel)
                         }
@@ -154,11 +170,7 @@ fun ProfileScreen(
                         ProfilePage.STORAGE -> StoragePage()
                         ProfilePage.APP -> {
                             SettingsSection {
-                                SettingsItem("外观", CdsIcons.DarkMode, value = ThemeMode.of(s.themeMode).label + " · " +
-                                    StyleMode.of(s.styleMode).label,
-                                    divider = true) { editor = "theme" }
-                                // 小组件外观：独立一行。它不受上面「外观」影响，
-                                // 因为桌面卡片走 RemoteViews，只认自己的设置。
+                                // RemoteViews 有单独的桌面小组件偏好。
                                 SettingsItem(
                                     "小组件外观",
                                     CdsIcons.Widgets,
@@ -168,20 +180,13 @@ fun ProfileScreen(
                                 ) { editor = "widget" }
                                 SettingsItem("底栏排序与显示", CdsIcons.Tune,
                                     "调整顺序、隐藏不用的入口", divider = true) { editor = "bottombar" }
-                                SettingsValue("桌面图标", currentIconStyle.label)
-                                SettingsHint("点选即预览，返回桌面后生效")
-                                IconStylePicker(
-                                    current = currentIconStyle,
-                                    onPick = { picked -> viewModel.setIconStyle(picked) },
-                                    modifier = Modifier.padding(horizontal = CdsSpace.lg, vertical = CdsSpace.xs),
-                                )
                                 SettingsItem(
                                     "备份与恢复",
                                     CdsIcons.Archive,
                                     "导出或还原本地课表、设置和笔记",
                                     divider = true,
                                 ) { go(ProfilePage.BACKUP) }
-                                SettingsItem("存储空间管理", CdsIcons.Archive, "查看占用、清理缓存和旧版残留", divider = true) {
+                                SettingsItem("存储空间管理", CdsIcons.Storage, "查看占用、清理缓存和旧版残留", divider = true) {
                                     go(ProfilePage.STORAGE)
                                 }
                                 SettingsItem("高级设置", CdsIcons.Settings) { go(ProfilePage.ADVANCED) }

@@ -1,5 +1,14 @@
 package com.aggapp.app.ui
 
+import com.schedule.rachelding.ui.theme.cds.LifeIconAction
+
+import com.schedule.rachelding.ui.common.lifeTouch
+
+import com.schedule.rachelding.ui.theme.LifeHeading
+import com.schedule.rachelding.ui.theme.LifeTile
+import com.schedule.rachelding.ui.theme.LifeLook
+import com.schedule.rachelding.ui.theme.LifeSectionLabel
+import com.schedule.rachelding.ui.theme.LifeRoundAction
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,19 +17,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.heading
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,7 +55,6 @@ internal fun PickupBoard(
     ui: ExpressUiState,
     onRefresh: () -> Unit,
     onSearch: () -> Unit,
-    onTab: (ExpressTab) -> Unit,
     onOpen: (ExpressItem) -> Unit,
     onMessage: (SmsPickup) -> Unit,
     onIdentity: (Platform) -> Unit,
@@ -58,46 +64,69 @@ internal fun PickupBoard(
     val board = remember(ui.stations, ui.inTransit, ui.picked, ui.smsPickups, ui.smsPickedIds) {
         pickupBoard(ui)
     }
-    val groups = board.groups(ui.tab)
+    var history by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = history) { history = false }
+    val mainList = rememberLazyListState()
+    val historyList = rememberLazyListState()
+    val groups = if (history) board.completed else board.pending
     val hasSource = ui.loggedInPlatforms.isNotEmpty()
-    val collapsed = remember(ui.tab) { mutableStateMapOf<String, Boolean>() }
-    val backdrop = remember(IsDark) {
-        if (IsDark) Brush.verticalGradient(listOf(Color(0xFF22253C), Color(0xFF182331), Color(0xFF142928)))
-        else Brush.linearGradient(listOf(Color(0xFFE1DAFE), Color(0xFFD5E6FF), Color(0xFFD9F4EB)))
-    }
+    val collapsed = remember { mutableStateMapOf<String, Boolean>() }
+    val unknown = ui.loading || ui.error != null
+    fun count(value: Int): String = if (unknown && value == 0) "—" else value.toString()
+    val hasActive = board.shipping.isNotEmpty() || board.awaitingDispatch.isNotEmpty()
     LazyColumn(
-        Modifier.fillMaxSize().background(backdrop).statusBarsPadding().navigationBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = AggBottomInset),
+        Modifier.fillMaxSize().background(CdsSurface.s0).statusBarsPadding().navigationBarsPadding(),
+        state = if (history) historyList else mainList,
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = AggBottomInset),
     ) {
         item("header") {
             BoardHeader(ui.loading, onRefresh, onSearch)
             Spacer(Modifier.height(12.dp))
-            PickupSummary(board, ui.loading, hasSource, ui.error != null)
-            Spacer(Modifier.height(14.dp))
-        }
-        item("switcher") {
-            ParcelTabs(ui.tab, board, onTab)
-        }
-        if (ui.tab == ExpressTab.PICKED && ui.picked.isNotEmpty()) {
-            item("parcel-clear") { ClearCompletedAction() }
+            if (!history) {
+                PickupSummary(board, ui.loading, hasSource, ui.error != null)
+                Spacer(Modifier.height(14.dp))
+            }
         }
         if (ui.error != null) {
             item("error") {
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(ui.error, Modifier.weight(1f), fontSize = 13.sp, color = CdsText.secondary)
-                    TextButton(onClick = onRefresh) { Text("重试") }
+                    if (!ui.loading && !ui.error.contains("需重登")) {
+                        TextButton(onClick = onRefresh) { Text("重试") }
+                    }
                 }
             }
         }
+        item("sections") {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                val heading = if (history) "已完成 (${count(board.completedCount)})" else "待取件 (${count(board.pendingCount)})"
+                SectionHeading(heading, Modifier.weight(1f))
+                Row(
+                    Modifier.clip(CircleShape).background(CdsSurface.s2)
+                        .lifeTouch().clickable(role = Role.Button) { history = !history }
+                        .padding(horizontal = 13.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(if (history) "返回取件助手" else "已完成 (${count(board.completedCount)})",
+                        fontWeight = FontWeight.Bold, color = CdsBrand.ink, fontSize = 14.sp)
+                    if (!history) Icon(CdsIcons.ChevronRight, null, Modifier.size(16.dp), tint = CdsBrand.ink)
+                }
+            }
+        }
+        if (history && ui.picked.isNotEmpty()) {
+            item("parcel-clear") { ClearCompletedAction() }
+        }
         when {
+            groups.isEmpty() && !history && hasActive -> Unit // No placeholder above real orders.
             groups.isEmpty() && ui.loading -> item("loading") { ExpressListSkeleton() }
-            groups.isEmpty() -> item("empty") {
-                EmptyParcels(ui.tab, ui.error != null, onSearch = onSearch)
+            groups.isEmpty() && history -> item("empty-history") {
+                EmptyParcels(true, ui.error != null, onSearch)
             }
             else -> groups.forEach { group ->
-                val folded = collapsed[group.station] == true
-                item("station:${ui.tab}:${group.station}", contentType = "station") {
-                    StationHeader(group.station, group.entries.size, folded) { collapsed[group.station] = !folded }
+                val id = "station:$history:${group.station}"
+                val folded = collapsed[id] == true
+                item(id, contentType = "station") {
+                    StationHeader(group.station, group.entries.size, folded) { collapsed[id] = !folded }
                 }
                 if (!folded) {
                     items(group.entries, key = { it.key }, contentType = { "parcel" }) { entry ->
@@ -108,7 +137,7 @@ internal fun PickupBoard(
                                 onConfirm = { onConfirm(entry) },
                             )
                             is PickupEntry.Message -> MessageCard(
-                                entry, completed = ui.tab == ExpressTab.PICKED,
+                                entry, completed = history,
                                 onOpen = { onMessage(entry.sms) },
                                 onConfirm = { onConfirm(entry) }, onDelete = { onDelete(entry.sms) },
                             )
@@ -118,42 +147,66 @@ internal fun PickupBoard(
                 }
             }
         }
+        if (!history) {
+            item("shipping") {
+                SectionHeading("在途 (${count(board.transitCount)})", Modifier.padding(top = 10.dp, bottom = 12.dp))
+            }
+            // Parcels travelling to us don't have a pickup station yet.
+            items(board.shipping, key = { it.key }, contentType = { "parcel" }) { entry ->
+                ParcelCard(entry, { onOpen(entry.item) }, { onIdentity(entry.item.platform) }, {})
+                Spacer(Modifier.height(12.dp))
+            }
+            if (board.awaitingDispatch.isNotEmpty()) {
+                item("awaiting") {
+                    SectionHeading("待发货 (${board.awaitingDispatch.size})", Modifier.padding(vertical = 12.dp))
+                }
+                items(board.awaitingDispatch, key = { it.key }, contentType = { "parcel" }) { entry ->
+                    ParcelCard(entry, { onOpen(entry.item) }, { onIdentity(entry.item.platform) }, {})
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+            if (!hasActive && !ui.loading) {
+                item("empty-main") {
+                    if (board.pendingCount == 0) EmptyParcels(false, ui.error != null, onSearch)
+                    else if (ui.error == null) Text("暂无在途包裹", color = CdsText.secondary, fontSize = 14.sp)
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun BoardHeader(loading: Boolean, refresh: () -> Unit, search: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(SimpleDateFormat("M月d日  EEEE", Locale.CHINA).format(Date()), fontSize = 13.sp, color = CdsText.secondary)
-            Text("取件助手", Modifier.semantics { heading() }, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, color = CdsText.primary)
+    LifeHeading(
+        title = "取件助手",
+        subtitle = SimpleDateFormat("M月d日  EEEE", Locale.CHINA).format(Date()),
+    ) {
+        if (loading) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = CdsBrand.ink)
+            }
+        } else {
+            LifeRoundAction(Icons.Filled.Refresh, "刷新", refresh)
         }
-        val glass = Modifier.size(46.dp).clip(CircleShape).background(CdsSurface.s2.copy(alpha = 0.70f))
-            .border(1.dp, CdsSurface.s2, CircleShape)
-        IconButton(onClick = refresh, modifier = glass, enabled = !loading) {
-            if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = CdsBrand.ink)
-            else Icon(Icons.Filled.Refresh, "刷新", tint = CdsText.primary)
-        }
-        Spacer(Modifier.width(8.dp))
-        IconButton(onClick = search, modifier = glass) {
-            Icon(CdsIcons.Search, "运单号查询", tint = CdsText.primary)
-        }
+        LifeRoundAction(CdsIcons.Search, "运单号查询", search)
     }
 }
 
 @Composable
 private fun PickupSummary(board: PickupBoardData, loading: Boolean, hasSource: Boolean, failed: Boolean) {
     val unknown = board.pendingCount == 0 && (loading || failed)
-    CdsCard(Modifier.fillMaxWidth(), padding = 16.dp, radius = 24.dp) {
+    CdsCard(Modifier.fillMaxWidth(), padding = 18.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            LifeTile(CdsIcons.Inventory2, LifeLook.blue, size = 44.dp)
+            Spacer(Modifier.width(12.dp))
             Text(
                 if (unknown) "—" else board.pendingCount.toString(),
-                fontSize = 46.sp, lineHeight = 50.sp, color = CdsText.primary, fontWeight = FontWeight.Black,
+                fontSize = 35.sp, lineHeight = 41.sp, color = CdsText.primary, fontWeight = FontWeight.Bold,
             )
-            Text(" 件待取", Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold, color = CdsText.primary)
+            Text(" 件待取", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = CdsText.primary)
             if (board.pendingCount > 0 && board.pending.none { it.station == UNKNOWN_STATION }) {
                 Row(
-                    Modifier.clip(RoundedCornerShape(12.dp)).background(CdsBrand.soft)
+                    Modifier.clip(CircleShape).background(CdsBrand.soft)
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -172,43 +225,24 @@ private fun PickupSummary(board: PickupBoardData, loading: Boolean, hasSource: B
             failed -> "暂时无法确认待取数量"
             !hasSource && board.completedCount == 0 -> "在「我的」登录后即可同步包裹"
             board.transitCount > 0 -> "还有 ${board.transitCount} 件在路上"
+            board.awaitingDispatch.isNotEmpty() -> "另有 ${board.awaitingDispatch.size} 笔订单待发货"
             else -> "暂时没有待取的包裹"
         }
-        Spacer(Modifier.height(4.dp))
-        Text(message, fontSize = 13.sp, color = CdsText.secondary)
+        Spacer(Modifier.height(12.dp))
+        Text(message, fontSize = 14.sp, lineHeight = 20.sp, color = CdsText.secondary)
     }
 }
 
 @Composable
-private fun ParcelTabs(active: ExpressTab, board: PickupBoardData, select: (ExpressTab) -> Unit) {
-    Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
-        ExpressTab.entries.forEach { tab ->
-            val count = when (tab) {
-                ExpressTab.WAIT -> board.pendingCount
-                ExpressTab.TRANSIT -> board.transitCount
-                ExpressTab.PICKED -> board.completedCount
-            }
-            val current = active == tab
-            val shape = RoundedCornerShape(18.dp)
-            Box(
-                Modifier.weight(1f).heightIn(min = 44.dp).clip(shape)
-                    .then(if (current) Modifier.background(CdsSurface.s2.copy(alpha = .88f)) else Modifier)
-                    .selectable(selected = current, role = Role.Tab, onClick = { select(tab) })
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("${tab.label} ($count)", fontSize = 14.sp, fontWeight = if (current) FontWeight.ExtraBold else FontWeight.Medium,
-                    color = if (current) CdsBrand.ink else CdsText.primary, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
-        }
-    }
+private fun SectionHeading(text: String, modifier: Modifier = Modifier) {
+    LifeSectionLabel(text, modifier)
 }
 
 @Composable
 private fun StationHeader(station: String, size: Int, folded: Boolean, onToggle: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button, onClickLabel = if (folded) "展开驿站" else "收起驿站", onClick = onToggle)
+            .lifeTouch().clickable(role = Role.Button, onClickLabel = if (folded) "展开驿站" else "收起驿站", onClick = onToggle)
             .heightIn(min = 48.dp).padding(horizontal = 3.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -216,34 +250,33 @@ private fun StationHeader(station: String, size: Int, folded: Boolean, onToggle:
         Spacer(Modifier.width(4.dp))
         Icon(CdsIcons.Storefront, null, Modifier.size(18.dp), tint = CdsText.primary)
         Spacer(Modifier.width(6.dp))
-        Text(station, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = CdsText.primary)
+        Text(station, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold,
+            color = CdsText.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(6.dp))
         Text("$size 件", fontSize = 13.sp, color = CdsText.secondary)
     }
 }
 
 @Composable
-private fun EmptyParcels(tab: ExpressTab, failed: Boolean, onSearch: () -> Unit) {
+private fun EmptyParcels(history: Boolean, failed: Boolean, onSearch: () -> Unit) {
     Spacer(Modifier.height(14.dp))
-    CdsCard(Modifier.fillMaxWidth(), radius = 22.dp, padding = 20.dp) {
+    CdsCard(Modifier.fillMaxWidth(), padding = 24.dp) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(if (tab == ExpressTab.TRANSIT) CdsIcons.LocalShipping else CdsIcons.Inventory2,
-                null, Modifier.size(42.dp), tint = CdsBrand.ink)
-            Spacer(Modifier.height(10.dp))
+            LifeTile(if (history) CdsIcons.Inventory2 else CdsIcons.LocalShipping, LifeLook.green, size = 48.dp)
+            Spacer(Modifier.height(16.dp))
             Text(when {
-                failed -> "没有可显示的包裹"
-                tab == ExpressTab.WAIT -> "暂无待取件包裹"
-                tab == ExpressTab.TRANSIT -> "暂无运输中的包裹"
-                else -> "暂无已完成的包裹"
+                failed -> "同步未完成，暂无可显示的记录"
+                history -> "暂无已完成的包裹"
+                else -> "暂无待取件或在途包裹"
             }, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = CdsText.primary)
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onSearch) { Text("按运单号查询") }
+            Spacer(Modifier.height(16.dp))
+            CdsButton("按运单号查询", onSearch, Modifier.fillMaxWidth(), size = CdsButtonSize.LG)
         }
     }
 }
 
 @Composable
-internal fun pickupGreen(): Color = if (IsDark) Color(0xFF78E4B9) else Color(0xFF166749)
+internal fun pickupGreen(): Color = LifeLook.positive
 
 @Composable
 internal fun ParcelImage(url: String?, size: Dp = 54.dp) {
@@ -266,9 +299,9 @@ internal fun PlatformChip(platform: Platform, onIdentity: (() -> Unit)? = null) 
         Platform.JD -> CdsRole.danger
         else -> CdsText.primary
     }
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(50)
     val action = if (onIdentity == null) Modifier
-        else Modifier.clickable(role = Role.Button, onClickLabel = "打开${platform.label}身份码", onClick = onIdentity)
+        else Modifier.lifeTouch().clickable(role = Role.Button, onClickLabel = "打开${platform.label}身份码", onClick = onIdentity)
     Row(
         Modifier.clip(shape).background(color.copy(alpha = .10f)).border(.5.dp, color.copy(alpha = .25f), shape)
             .then(action).padding(horizontal = 7.dp, vertical = 5.dp),
@@ -284,7 +317,7 @@ internal fun PlatformChip(platform: Platform, onIdentity: (() -> Unit)? = null) 
 private fun StatePill(label: String, completed: Boolean) {
     Text(
         label,
-        Modifier.clip(RoundedCornerShape(10.dp)).background(if (completed) CdsRole.successSoft else CdsBrand.soft)
+        Modifier.clip(CircleShape).background(if (completed) CdsRole.successSoft else CdsBrand.soft)
             .padding(horizontal = 8.dp, vertical = 5.dp),
         color = if (completed) pickupGreen() else CdsBrand.onSoft, fontWeight = FontWeight.Bold, fontSize = 12.sp,
     )
@@ -296,18 +329,23 @@ private fun stamp(ms: Long) = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).form
 private fun ParcelCard(entry: PickupEntry.Parcel, onOpen: () -> Unit, onIdentity: () -> Unit, onConfirm: () -> Unit) {
     val parcel = entry.item
     val pending = parcel.status == ExpressStatus.WAIT_PICKUP
+    val travelling = parcel.status == ExpressStatus.IN_TRANSIT
     val carrier = parcel.carrierLabel()
     val summary = parcel.summary.displayValue()?.takeUnless { it == carrier || it.startsWith("承运：") }
     val number = parcel.trackingNo.displayValue()
-    val title = summary ?: number?.let { "运单尾号 ${it.takeLast(4)}" } ?: parcel.station.displayValue() ?: "包裹详情"
+    val title = summary ?: if (travelling) "商品详情待更新"
+        else number?.let { "运单尾号 ${it.takeLast(4)}" } ?: parcel.station.displayValue() ?: "包裹详情"
     val arrival = parcel.arrivedAt?.takeIf { it > 0 && pending }?.let { "${stamp(it)} 到站" }
     val position = when {
         pending -> parcel.stationShortName
+        travelling && parcel.shippingPhase == "pendingShipment" -> "等待商家发货"
+        travelling && parcel.shippingPhase == "delivering" -> "快递正在派送"
+        travelling -> "运输途中"
         number != null && summary != null -> "运单尾号 ${number.takeLast(4)}"
         else -> null
     }
     val note = listOfNotNull(arrival, position).joinToString(" · ").ifEmpty { "查看包裹详情" }
-    CdsCard(Modifier.fillMaxWidth(), onClick = onOpen, radius = 21.dp, padding = 14.dp) {
+    CdsCard(Modifier.fillMaxWidth(), onClick = onOpen, radius = 28.dp, padding = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             PlatformChip(parcel.platform, onIdentity)
             Spacer(Modifier.width(8.dp))
@@ -331,13 +369,27 @@ private fun ParcelCard(entry: PickupEntry.Parcel, onOpen: () -> Unit, onIdentity
                         fontSize = 12.sp, lineHeight = 17.sp)
                 }
             }
-            Icon(CdsIcons.ChevronRight, "查看物流", Modifier.size(18.dp), tint = CdsText.secondary)
+            if (!travelling) Icon(CdsIcons.ChevronRight, "查看物流", Modifier.size(18.dp), tint = CdsText.secondary)
         }
         if (pending) {
             Spacer(Modifier.height(12.dp))
             PickupPanel(entry.code, parcel.pickupCode.displayValue(), parcel.pickupCodeSource, onConfirm)
             parcel.fetchDeadline?.takeIf { it > 0 }?.let {
                 Text("最迟取件：${stamp(it)}", Modifier.padding(top = 7.dp), fontSize = 12.sp, color = CdsRole.warning)
+            }
+        } else if (travelling) {
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(CdsSurface.s0)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(number?.let { "运单号：$it" } ?: "暂无运单号",
+                    Modifier.weight(1f), color = CdsText.secondary, fontSize = 13.sp, lineHeight = 18.sp)
+                Spacer(Modifier.width(6.dp))
+                Text(if (number == null) "查看详情" else "查看轨迹",
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CdsBrand.ink)
+                Icon(CdsIcons.ChevronRight, null, Modifier.size(16.dp), tint = CdsBrand.ink)
             }
         }
     }
@@ -352,7 +404,7 @@ private fun MessageCard(
     onDelete: () -> Unit,
 ) {
     val sms = entry.sms
-    CdsCard(Modifier.fillMaxWidth(), onClick = if (completed) null else onOpen, radius = 21.dp, padding = 14.dp) {
+    CdsCard(Modifier.fillMaxWidth(), onClick = if (completed) null else onOpen, radius = 28.dp, padding = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(sms.carrier.displayValue() ?: "短信取件码", fontWeight = FontWeight.Bold,
@@ -360,7 +412,7 @@ private fun MessageCard(
                 Text("本机短信 · ${stamp(sms.receivedAt)}", fontSize = 12.sp, color = CdsText.secondary)
             }
             StatePill(if (completed) "已完成" else "待取件", completed)
-            IconButton(onClick = onDelete) {
+            LifeIconAction(onClick = onDelete) {
                 Icon(CdsIcons.DeleteOutline, "删除记录", tint = CdsText.secondary, modifier = Modifier.size(19.dp))
             }
         }
@@ -377,11 +429,10 @@ private fun MessageCard(
 @Composable
 private fun PickupPanel(code: String?, hint: String?, source: Platform?, onConfirm: () -> Unit) {
     val copy = rememberCopy()
-    val shape = RoundedCornerShape(15.dp)
+    val shape = LifeLook.inset
     Column(
         Modifier.fillMaxWidth().clip(shape)
-            .background(if (IsDark) Color(0xFF152B46) else Color(0xFFEEF4FF))
-            .border(0.8.dp, CdsBrand.ink.copy(alpha = .21f), shape)
+            .background(CdsBrand.soft)
             .padding(11.dp),
     ) {
         Text(
@@ -419,12 +470,11 @@ private fun PickupPanel(code: String?, hint: String?, source: Platform?, onConfi
 
 @Composable
 internal fun CodeButton(code: String, modifier: Modifier, copy: (String) -> Unit, large: Boolean = false) {
-    Row(
-        modifier.clip(RoundedCornerShape(11.dp))
-            .background(if (IsDark) Color(0xFF2459AF) else Color(0xFF275FC5))
-            .clickable(role = Role.Button, onClickLabel = "复制取件码") { copy(code) }
-            .heightIn(min = 46.dp).padding(horizontal = if (large) 15.dp else 7.dp, vertical = if (large) 8.dp else 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    LifeButton(
+        onClick = { copy(code) },
+        modifier = modifier.semantics { onClick(label = "复制取件码", action = null) },
+        radius = 18.dp, height = 46.dp,
+        padding = PaddingValues(horizontal = if (large) 15.dp else 7.dp, vertical = if (large) 8.dp else 6.dp),
     ) {
         Icon(CdsIcons.ContentCopy, null, Modifier.size(if (large) 23.dp else 18.dp), tint = Color.White)
         Spacer(Modifier.width(6.dp))
@@ -436,11 +486,10 @@ internal fun CodeButton(code: String, modifier: Modifier, copy: (String) -> Unit
 
 @Composable
 private fun ConfirmButton(modifier: Modifier, onClick: () -> Unit) {
-    Row(
-        modifier.clip(RoundedCornerShape(11.dp)).background(pickupGreen().copy(alpha = .13f))
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    LifeButton(
+        onClick, modifier, variant = CdsButtonVariant.Secondary,
+        fill = pickupGreen().copy(alpha = .13f), ink = pickupGreen(),
+        height = 44.dp, padding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Icon(CdsIcons.Check, null, Modifier.size(16.dp), tint = pickupGreen())
         Spacer(Modifier.width(3.dp))

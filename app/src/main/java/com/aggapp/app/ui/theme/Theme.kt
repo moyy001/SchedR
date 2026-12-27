@@ -2,7 +2,6 @@ package com.aggapp.app.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -18,7 +17,8 @@ import com.schedule.rachelding.ui.theme.cds.CdsText
  * 配色整体交给 CDS：颜色令牌是动态 get()，明暗自动翻转，
  * 所以这里只需要一套 scheme，不用再写 Light/Dark 两份。
  */
-private val CdsScheme = lightColorScheme(
+@Composable
+private fun cdsScheme() = MaterialTheme.colorScheme.copy(
     primary = CdsBrand.fill,
     onPrimary = CdsBrand.onFill,
     primaryContainer = CdsBrand.soft,
@@ -52,18 +52,18 @@ private val CdsScheme = lightColorScheme(
 )
 
 /** 重构后圆角体系：大卡 24dp，中卡 16dp，胶囊 full */
-val CardShapeLarge = RoundedCornerShape(24.dp)
+val CardShapeLarge = RoundedCornerShape(28.dp)
 val CardShapeMedium = RoundedCornerShape(16.dp)
 
 @Composable
 fun AggTheme(content: @Composable () -> Unit) {
-    // 配色与圆角都跟 SchedR 的 CDS 走（明暗由 CDS 的 IsDark 决定，跟主 App 设置一致）
+    // 配色与圆角都跟 SchedR-Pro 的 CDS 走（明暗由 CDS 的 IsDark 决定，跟主 App 设置一致）
     MaterialTheme(
-        colorScheme = CdsScheme,
+        colorScheme = cdsScheme(),
         shapes = MaterialTheme.shapes.copy(
             large = RoundedCornerShape(CdsRadius.xl),
             medium = RoundedCornerShape(CdsRadius.md),
         ),
-        content = content,
+        content = { com.schedule.rachelding.ui.common.LifeFeedback(content) },
     )
 }

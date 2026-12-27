@@ -1,6 +1,19 @@
 package com.schedule.rachelding.ui.common
 
-import android.view.HapticFeedbackConstants
+import com.schedule.rachelding.ui.theme.ThemePreference
+
+import android.os.Build
+import ui.feice.mochi.effect.glass.MochiBackdrop
+import ui.feice.mochi.effect.glass.rememberMochiBackdrop
+import com.schedule.rachelding.ui.theme.SageBg
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.schedule.rachelding.ui.theme.GlassSurfaceColor
+import com.schedule.rachelding.ui.theme.GlassEdge
+import com.schedule.rachelding.ui.theme.GlassSelectedColor
+import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -20,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -30,22 +42,13 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.Backdrop
-import com.schedule.rachelding.ui.glass.GlassElevation
-import com.schedule.rachelding.ui.glass.liquidGlassSurface
-import com.schedule.rachelding.ui.theme.BarCenterVeil
-import com.schedule.rachelding.ui.theme.BarScrim
-import com.schedule.rachelding.ui.theme.BarTopGlint
 import com.schedule.rachelding.ui.theme.cds.CdsPalette
 import com.schedule.rachelding.ui.theme.cds.CdsReduceMotion
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-object GlassBarState {
-    var scrimBoost by mutableFloatStateOf(0f)
-}
 
 /**
  * Positions are slots, not route IDs. A drag can interrupt an in-flight spring, including
@@ -104,45 +107,86 @@ private class TabMotion(initial: Int, val count: Int, val width: Float, val rtl:
     }
 }
 
-/** A single refracting plate, a single semantic ink row and a moving elastic lens. */
+/**
+ * A page is a source, never the foreground tab bar itself. Returning null also removes the
+ * recording layer on the static path. There is no screenshot, bitmap readback or disk cache.
+ */
+@Composable
+internal fun rememberCampusBarBackdrop(background: Color): MochiBackdrop? {
+    if (!ThemePreference.glassEnabled || Build.VERSION.SDK_INT < 33 || !CdsReduceMotion.enabled ||
+        LocalDensity.current.fontScale > 1.32f || !LocalView.current.isHardwareAccelerated
+    ) return null
+    return rememberMochiBackdrop(background)
+}
+
+/** One touch/semantics owner. Never layer a second, invisible tab row above Mochi. */
 @Composable
 fun GlassTabBar(
     tabs: List<Triple<Int, ImageVector, String>>,
     selectedId: Int,
     onTabSelected: (Int) -> Unit,
-    backdrop: Backdrop,
     modifier: Modifier = Modifier,
+    backdrop: MochiBackdrop?,
+    transientId: Int? = null,
 ) {
     if (tabs.isEmpty()) return
-    val count = tabs.size
     val selected = tabs.indexOfFirst { it.first == selectedId }
+    // Reserve the same space and center line for the handle, gestures and both renderers.
+    BoxWithConstraints(modifier.fillMaxWidth().height(68.dp), contentAlignment = Alignment.Center) {
+        val height = campusBarHeight(maxWidth, tabs.size, LocalDensity.current.fontScale)
+        if (selected >= 0) {
+            CompactGlassBar(tabs, selected, onTabSelected, backdrop)
+        } else {
+            FallbackTabBar(tabs, selected, selectedId, onTabSelected, transientId, height)
+        }
+    }
+}
+
+@Composable
+private fun FallbackTabBar(
+    tabs: List<Triple<Int, ImageVector, String>>,
+    selected: Int,
+    selectedId: Int,
+    onTabSelected: (Int) -> Unit,
+    transientId: Int?,
+    height: Dp,
+) {
+    val count = tabs.size
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val view = LocalView.current
+    val tick = rememberSelectionTick()
     val animate = CdsReduceMotion.enabled
     val accent = CdsPalette.sharedGlassBottomBarToneBlue
-    val scale = when (count) {
-        1 -> 1.35f
-        2 -> 1.25f
-        3 -> 1.12f
-        4 -> 1.04f
-        else -> 1f
-    }
     fun select(index: Int) {
         val id = tabs.getOrNull(index)?.first ?: return
         if (id != selectedId) {
             onTabSelected(id)
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            tick.tick()
         }
     }
 
-    Box(modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.CenterStart) {
-        ChromeBackground(backdrop, Modifier.matchParentSize())
+    // 无硬件加速、旧系统、减弱动效或大字模式：使用单层静态底板，仍可横拖切换。
+    val surface = SageBg
+    Box(Modifier.widthIn(max = 104.dp * count + 8.dp).fillMaxWidth().height(height).drawWithCache {
+        val overhang = 24.dp.toPx()
+        val rise = 16.dp.toPx()
+        val guard = Brush.verticalGradient(
+            listOf(surface.copy(alpha = 0f), surface),
+            startY = -rise, endY = 0f,
+        )
+        onDrawBehind {
+            drawRect(
+                brush = guard, topLeft = Offset(-overhang, -rise),
+                size = Size(size.width + 2 * overhang, size.height + rise + 72.dp.toPx()),
+            )
+        }
+    }, contentAlignment = Alignment.CenterStart) {
+        ChromeBackground(Modifier.matchParentSize())
         BoxWithConstraints(Modifier.fillMaxSize().padding(4.dp), contentAlignment = Alignment.CenterStart) {
             val width = (constraints.maxWidth.toFloat() / count).coerceAtLeast(1f)
             val motion = remember(tabs, width, rtl) { TabMotion(selected, count, width, rtl) }
             LaunchedEffect(motion, selected, animate) { motion.settle(selected, animate) }
             val touches = rememberDraggableState { motion.drag(it) }
-            if (selected >= 0) ElasticPill(motion, animate, accent)
+            if (selected >= 0) ElasticPill(motion, animate)
             // Only this row owns semantics and input. A stationary tab and a configurable
             // order both use the underlying id; express is a route, not a fifth page.
             Row(
@@ -154,7 +198,11 @@ fun GlassTabBar(
                     onDragStarted = { motion.start() },
                     onDragStopped = {
                         val index = motion.release()
-                        if (index == selected) motion.settle(index, animate) else select(index)
+                        if (index == selected) motion.settle(index, animate) else {
+                            // An activity shortcut does not replace the underlying page.
+                            if (tabs.getOrNull(index)?.first == transientId) motion.settle(selected, false)
+                            select(index)
+                        }
                     },
                 ),
                 verticalAlignment = Alignment.CenterVertically,
@@ -162,7 +210,7 @@ fun GlassTabBar(
                 tabs.forEachIndexed { index, (id, icon, label) ->
                     key(id) {
                         val inside by remember(motion, index) { derivedStateOf { motion.highlighted == index } }
-                        TabInk(icon, label, scale, if (inside && selected >= 0) accent else CdsPalette.rootToneBlue,
+                        CampusTabInk(icon, label, if (inside && selected >= 0) accent else CdsPalette.rootToneBlue,
                             Modifier.weight(1f).fillMaxHeight().selectable(
                                 selected = id == selectedId,
                                 interactionSource = remember { MutableInteractionSource() },
@@ -180,16 +228,13 @@ fun GlassTabBar(
 
 // Isolate press/release from the draggable, the backdrop, and the entire text row.
 @Composable
-private fun ElasticPill(motion: TabMotion, animate: Boolean, accent: Color) {
+private fun ElasticPill(motion: TabMotion, animate: Boolean) {
     val pressure by animateFloatAsState(
         if (motion.held) 1f else 0f,
         if (animate) androidx.compose.animation.core.tween(110) else snap(),
         label = "tab pressure",
     )
     val pillShape = remember { RoundedCornerShape(50) }
-    val reflection = remember(accent) {
-        Brush.verticalGradient(listOf(Color.White.copy(.45f), accent.copy(.04f), Color.White.copy(.24f)))
-    }
     Box(Modifier.fillMaxHeight().fillMaxWidth(1f / motion.count)
         .graphicsLayer {
             translationX = motion.offset
@@ -197,46 +242,36 @@ private fun ElasticPill(motion: TabMotion, animate: Boolean, accent: Color) {
             scaleX = 1f + .10f * pressure + .18f * speed
             scaleY = 1f + .10f * pressure - .046f * speed
         }
-        .background(accent.copy(.055f), pillShape)
-        .border(1.dp, reflection, pillShape))
+        .background(GlassSelectedColor, pillShape))
 }
 
 @Composable
-private fun TabInk(
-    icon: ImageVector, label: String, scale: Float, tint: Color,
+internal fun CampusTabInk(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
     modifier: Modifier,
 ) {
-    Row(
-        modifier,
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+    val largeType = LocalDensity.current.fontScale > 1.32f
+    Column(
+        modifier, horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp * scale))
-        Spacer(Modifier.width(4.dp))
-        Text(label, fontSize = (12 * scale).sp, color = tint, fontWeight = FontWeight.Medium, maxLines = 1)
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(if (largeType) 20.dp else 24.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(
+            label, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            color = tint, fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 
+// A single frosted plate stays stationary. Only the selected capsule follows the drag.
 @Composable
-private fun ChromeBackground(backdrop: Backdrop, modifier: Modifier) {
-    val scrim = BarScrim
-    val center = BarCenterVeil
-    val top = BarTopGlint
-    val edge = with(LocalDensity.current) { 2.dp.toPx() }
-    val veil = remember(center) {
-        val clear = center.copy(alpha = 0f)
-        Brush.horizontalGradient(listOf(clear, center, center, clear))
-    }
-    val glint = remember(edge, top) { Brush.verticalGradient(listOf(top, Color.Transparent), endY = edge) }
-    Box(modifier.liquidGlassSurface(
-        backdrop = backdrop,
-        elevation = GlassElevation.Chrome,
-        lensDp = 26.dp,
-        chromatic = true,
-        onSurface = {
-            drawRect(scrim.copy(alpha = scrim.alpha + .18f * GlassBarState.scrimBoost))
-            drawRect(veil)
-            drawRect(glint)
-        },
-    ))
+internal fun ChromeBackground(modifier: Modifier) {
+    val shape = RoundedCornerShape(50)
+    Box(modifier.shadow(3.dp, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+        .background(GlassSurfaceColor, shape)
+        .border(0.8.dp, if (ThemePreference.glassEnabled) GlassEdge else com.schedule.rachelding.ui.theme.Hairline, shape))
 }

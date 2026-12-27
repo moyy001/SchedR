@@ -1,5 +1,10 @@
 package com.schedule.rachelding.ui.profile
 
+import com.schedule.rachelding.ui.theme.cds.LifeIconAction
+
+import com.schedule.rachelding.ui.theme.cds.LifeTextButton
+
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -110,8 +115,8 @@ internal fun CampusCalendarDialog(model: MainViewModel, settings: AppSettings, d
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text("学校作息", modifier = Modifier.weight(1f))
-                TextButton(onClick = { editBells = true }) { Text("修改时间", color = BrandGreen) }
-                TextButton(onClick = { model.openCalendar() }) { Text("今天") }
+                LifeTextButton(onClick = { editBells = true }) { Text("修改时间", color = BrandGreen) }
+                LifeTextButton(onClick = { model.openCalendar() }) { Text("今天") }
             }
         },
         text = {
@@ -120,13 +125,13 @@ internal fun CampusCalendarDialog(model: MainViewModel, settings: AppSettings, d
                     Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    IconButton(onClick = { model.openCalendar(date.minusDays(1)) }) {
+                    LifeIconAction(onClick = { model.openCalendar(date.minusDays(1)) }) {
                         Icon(CdsIcons.AutoMirroredArrowBack, "前一天")
                     }
-                    TextButton(onClick = { picking = true }) {
+                    LifeTextButton(onClick = { picking = true }) {
                         Text("$date  ${weekLabel(dow)}", color = BrandGreen, fontSize = CdsType.body)
                     }
-                    IconButton(onClick = { model.openCalendar(date.plusDays(1)) }) {
+                    LifeIconAction(onClick = { model.openCalendar(date.plusDays(1)) }) {
                         Icon(CdsIcons.AutoMirroredArrowForward, "后一天")
                     }
                 }
@@ -215,12 +220,12 @@ internal fun CampusCalendarDialog(model: MainViewModel, settings: AppSettings, d
         DatePickerDialog(
             onDismissRequest = { picking = false },
             confirmButton = {
-                TextButton(onClick = {
+                LifeTextButton(onClick = {
                     picker.selectedDateMillis?.let { model.openCalendar(LocalDate.ofEpochDay(it / 86_400_000L)) }
                     picking = false
                 }, enabled = picker.selectedDateMillis != null) { Text("确定") }
             },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text("取消") } },
+            dismissButton = { LifeTextButton(onClick = { picking = false }) { Text("取消") } },
         ) { DatePicker(picker) }
     }
 }

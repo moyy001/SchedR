@@ -57,7 +57,7 @@ object WidgetClicks {
             }.getOrDefault(android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
             val usable = state == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
                 // DEFAULT 视为可用（Manifest 里默认 enabled=true 的那个）
-                (state == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && cls.endsWith("LauncherDefault"))
+                (state == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && cls.endsWith("LauncherStar"))
             if (usable) return android.content.ComponentName(pkg, cls)
         }
         return android.content.ComponentName(pkg, "$ns.MainActivity")

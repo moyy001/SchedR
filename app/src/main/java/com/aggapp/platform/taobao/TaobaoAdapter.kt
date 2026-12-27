@@ -275,9 +275,14 @@ class TaobaoAdapter () : PlatformAdapter {
      *  响应无显式时效字段，按页面行为取 180s 级刷新周期。 */
     override suspend fun fetchIdentityCode(cred: Credential): IdentityCode {
         val json = mtop.request(cred, API_IDENTITY_MESSAGE, "1.0", "{}")
+        return parseIdentityResponse(json, System.currentTimeMillis())
+    }
+
+    internal fun parseIdentityResponse(json: JsonObject, receivedAt: Long): IdentityCode {
         // 响应结构（§5.2 脱敏样例）：data.data.{identityCode, accountName, phone}
         val content = (((json["data"] as? JsonObject)?.get("data") as? JsonObject)
             ?.get("identityCode") as? JsonPrimitive)
+            ?.takeIf { it.isString }
             ?.content
             ?.takeIf { it.isNotBlank() }
             ?: throw PlatformError.ParseFailed(Platform.TAOBAO, "身份码响应缺 identityCode 字段")
@@ -285,7 +290,7 @@ class TaobaoAdapter () : PlatformAdapter {
             platform = platform,
             type = CodeType.QR,
             content = content,
-            expireAt = System.currentTimeMillis() + IDENTITY_CODE_TTL_MILLIS,
+            expireAt = receivedAt + IDENTITY_CODE_TTL_MILLIS,
         )
     }
 

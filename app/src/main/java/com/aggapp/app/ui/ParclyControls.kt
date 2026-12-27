@@ -1,5 +1,28 @@
 package com.aggapp.app.ui
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
+import com.schedule.rachelding.ui.common.PillRail
+import com.schedule.rachelding.ui.profile.SettingsSection
+import com.schedule.rachelding.ui.profile.SettingsDivider
+import com.schedule.rachelding.ui.theme.Hairline
+import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.basic.MochiSwitchDefaults
+
+import com.schedule.rachelding.ui.common.lifeTouch
+
+import com.schedule.rachelding.ui.theme.LifeLook
+import com.schedule.rachelding.ui.theme.LifeTile
+import com.schedule.rachelding.ui.theme.cds.CdsIcons
 import android.content.Context
 import com.schedule.rachelding.notify.NoticeCheck
 import com.schedule.rachelding.ui.common.BackgroundNoticeTest
@@ -40,7 +63,7 @@ private fun Long?.stamp() = this?.let {
 
 @Composable
 private fun SectionTitle(label: String) {
-    Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = CdsText.primary)
+    Text(label, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, color = CdsText.primary)
 }
 
 @Composable
@@ -66,6 +89,7 @@ internal fun ParcelLoginCard(
     data: ParcelState,
     platform: Platform,
     busy: Boolean,
+    onChoose: (Platform) -> Unit,
 ) {
     val context = LocalContext.current
     val status = data.status(platform)
@@ -73,37 +97,82 @@ internal fun ParcelLoginCard(
     val id = platform.parclyKey()
     var unbind by remember(platform) { mutableStateOf(false) }
     val title = when (platform) {
-        Platform.TAOBAO -> "淘宝 / 天猫 · 菜鸟驿站"
+        Platform.TAOBAO -> "淘宝 / 天猫"
         Platform.JD -> "京东商城"
-        else -> "拼多多 · 多多驿站"
+        else -> "拼多多"
     }
-    CdsCard(Modifier.fillMaxWidth(), padding = 16.dp) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionTitle(title)
-            Note(when {
-                data.startupError -> "包裹同步未启动，请检查网络后重试。"
-                !data.ready -> "正在准备网页登录…"
-                status == Binding.RELOGIN -> "登录已失效，请在平台网页重新登录。"
-                status == Binding.FAILED -> "上次同步未完成，绑定仍保留。可以先重试同步。"
-                status == Binding.OK -> data.boundAt[platform]?.let { "${it.stamp()} 绑定 · 登录信息仅保存在本机" }
-                    ?: "已绑定 · 登录信息仅保存在本机"
-                platform == Platform.PDD -> "在拼多多网页完成验证，登录信息保存在本机。官方 App 可能需要重新登录。"
-                else -> "在平台网页完成验证，登录信息保存在本机，用于同步包裹。"
-            })
-            if (data.startupError) {
-                OutlinedButton(onClick = { ParclyEngine.enter(context) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("重新加载")
+    SettingsSection {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                LifeTile(CdsIcons.Person, LifeLook.blue, size = 40.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    SectionTitle(title)
+                    Note(when {
+                        data.startupError -> "服务未启动"
+                        !data.ready -> "正在准备…"
+                        status == Binding.RELOGIN -> "请重新登录"
+                        status == Binding.FAILED -> "同步未完成，绑定仍保留"
+                        status == Binding.OK -> data.boundAt[platform]?.let { "${it.stamp()} 绑定" } ?: "已绑定"
+                        else -> "包裹与身份码共用登录"
+                    })
                 }
-            } else {
                 Button(
-                    onClick = { ParclyWebActivity.open(context, id) },
-                    enabled = canOpen,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(when (status) {
-                    Binding.NONE -> "网页登录"
-                    Binding.RELOGIN -> "重新网页登录"
-                    else -> "切换账号"
-                }) }
+                    onClick = {
+                        if (data.startupError) ParclyEngine.enter(context)
+                        else ParclyWebActivity.open(context, id)
+                    },
+                    enabled = data.startupError || canOpen,
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                ) {
+                    Text(when {
+                        data.startupError -> "重新加载"
+                        status == Binding.NONE -> "网页登录"
+                        status == Binding.RELOGIN -> "重新登录"
+                        else -> "切换账号"
+                    }, fontSize = 14.sp)
+                }
+            }
+            HorizontalDivider(color = Hairline, thickness = 0.5.dp)
+            PillRail(
+                count = parcelPlatforms.size,
+                selectedIndex = parcelPlatforms.indexOf(platform),
+                onSelect = { onChoose(parcelPlatforms[it]) },
+                height = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) 78.dp else 62.dp,
+            ) { index, active ->
+                val p = parcelPlatforms[index]
+                val binding = data.status(p)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(p.label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, color = CdsText.primary)
+                    Text(
+                        when {
+                            data.startupError -> "暂不可用"
+                            !data.ready -> "准备中"
+                            else -> binding.label
+                        },
+                        fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = when (binding) {
+                            Binding.OK -> LifeLook.positive
+                            Binding.RELOGIN, Binding.FAILED -> CdsRole.danger
+                            else -> CdsText.secondary
+                        },
+                    )
+                }
+            }
+            if (platform == Platform.PDD && status == Binding.NONE && data.ready) {
+                Note("在拼多多网页完成验证，官方 App 可能需要重新登录。")
+            }
+            if (status != Binding.NONE) {
+                val outcome = data.outcomes[platform]
+                val last = data.syncedAt[platform]?.stamp()
+                val detail = when {
+                    status == Binding.RELOGIN -> "重新登录后自动更新"
+                    data.syncing -> "正在同步…"
+                    outcome != null && outcome != FetchResult.OK -> outcome.summary
+                    else -> null
+                }
+                Note(listOfNotNull(last?.let { "上次成功同步 $it" } ?: "暂无成功同步记录", detail)
+                    .joinToString(" · "))
             }
             if (platform == Platform.PDD) {
                 OutlinedButton(
@@ -114,17 +183,15 @@ internal fun ParcelLoginCard(
             }
             if (status != Binding.NONE) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { ParclyEngine.request("sync", id) }, enabled = canOpen) {
+                    TextButton(onClick = { ParclyEngine.request("sync", id) }, enabled = canOpen && status != Binding.RELOGIN) {
                         Text(if (data.syncing) "同步中…" else "同步本平台")
                     }
                     TextButton(onClick = { unbind = true }, enabled = canOpen) { Text("解除绑定") }
                 }
             }
-            HorizontalDivider(color = CdsBorder.normal, thickness = 0.5.dp)
-            Note("每个平台只需登录一次，包裹查询和出库身份码共用本机登录。")
         }
     }
-    if (unbind) Ask("解除${platform.label}绑定？", "同时退出该平台的包裹查询和身份码。已同步的包裹不会删除。", { unbind = false }) {
+    if (unbind) Ask("解除${platform.label}绑定？", "同时退出该平台的包裹查询和身份码。旧包裹将隐藏，重新登录后从平台同步。其他平台不受影响。", { unbind = false }) {
         ParclyEngine.request("unbind", id)
     }
 }
@@ -137,25 +204,48 @@ private fun Setting(
     hint: String? = null,
     danger: Boolean = false,
     enabled: Boolean = true,
-    click: () -> Unit,
+    icon: ImageVector = CdsIcons.Tune,
+    tone: Color = LifeLook.blue,
+    expanded: Boolean? = null,
+    onToggle: ((Boolean) -> Unit)? = null,
+    checked: Boolean = false,
+    click: () -> Unit = {},
 ) {
+    val action = Modifier.fillMaxWidth().lifeTouch(enabled)
+    val interactive = if (onToggle != null) {
+        action.toggleable(checked, enabled, Role.Switch, onValueChange = onToggle)
+    } else {
+        action.clickable(enabled = enabled, role = Role.Button, onClick = click)
+            .semantics {
+                if (expanded != null) stateDescription = if (expanded) "已展开" else "已收起"
+            }
+    }
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = click)
-            .heightIn(min = 48.dp).padding(vertical = 9.dp),
+        interactive.heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(13.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                title, fontSize = 14.sp,
+        LifeTile(icon, if (!enabled) LifeLook.slate else if (danger) LifeLook.rose else tone)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium,
                 color = when {
                     !enabled -> CdsText.muted
                     danger -> CdsRole.danger
                     else -> CdsText.primary
-                },
-            )
-            if (hint != null) Note(hint)
+                })
+            if (!hint.isNullOrBlank()) {
+                Text(hint, color = CdsText.secondary, fontSize = 13.sp, lineHeight = 18.sp)
+            }
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = CdsText.muted, modifier = Modifier.size(20.dp))
+        if (onToggle != null) {
+            Box(Modifier.clearAndSetSemantics {}) {
+                MochiSwitch(checked, onToggle, enabled = enabled,
+                    colors = MochiSwitchDefaults.colors(checkedTrack = LifeLook.switchOn))
+            }
+        } else {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = CdsText.muted,
+                modifier = Modifier.size(20.dp).rotate(if (expanded == true) 90f else 0f))
+        }
     }
 }
 
@@ -238,9 +328,9 @@ private fun KeepSwitch(label: String, hint: String, checked: Boolean, enabled: B
             SectionTitle(label)
             Note(hint)
         }
-        Switch(
+        ui.feice.mochi.basic.MochiSwitch(
             checked = checked, enabled = enabled, onCheckedChange = change,
-            colors = SwitchDefaults.colors(checkedThumbColor = CdsBrand.onFill, checkedTrackColor = CdsBrand.fill),
+            colors = ui.feice.mochi.basic.MochiSwitchDefaults.colors(checkedTrack = LifeLook.switchOn),
         )
     }
 }
@@ -312,6 +402,8 @@ private fun HealthSheet(data: ParcelState, hide: () -> Unit) {
 @Composable
 internal fun ParcelControls(
     data: ParcelState, notifyOn: Boolean, requestAccess: (test: Boolean) -> Unit,
+    smsOn: Boolean, busy: Boolean, export: () -> Unit,
+    notifyChanged: (Boolean) -> Unit, smsChanged: (Boolean) -> Unit,
 ) {
     var panel by remember { mutableStateOf<Panel?>(null) }
     val ctx = LocalContext.current
@@ -322,41 +414,83 @@ internal fun ParcelControls(
         notifications = ClassLiveUpdates.canPostNotifications(ctx)
         muted = ClassLiveUpdates.channelBlocked(ctx, PickupReminderWorker.CHANNEL)
     }
-    CdsCard(Modifier.fillMaxWidth(), padding = 16.dp) {
-        Column(Modifier.fillMaxWidth()) {
-            SectionTitle("包裹同步与设置")
-            Spacer(Modifier.height(4.dp))
-            Note(when {
-                data.startupError -> "包裹服务未启动，请返回上方重新加载"
-                !data.ready -> "正在加载同步设置…"
-                else -> "Parcly · 已绑定 ${data.bound.size} 个平台"
-            })
-            Setting("取件点合并", "同一驿站的不同名称合并显示", enabled = data.ready) { panel = Panel.ALIASES }
-            Setting(if (data.syncing) "同步中…" else "从已绑平台同步", enabled = active) { ParclyEngine.request("sync") }
-            Setting("强制重拉订单详情", "不跳过 24 小时内已同步的订单", enabled = active) { ParclyEngine.request("force") }
-            Setting("恢复已删除的包裹", enabled = active) { panel = Panel.RESTORE }
-            Setting("平台保活状态", "账号检查、后台权限和保活记录", enabled = data.ready) { panel = Panel.HEALTH }
+    var diagnostics by rememberSaveable { mutableStateOf(false) }
+    var manage by rememberSaveable { mutableStateOf(false) }
+    SettingsSection("取件与提醒") {
+        Setting("取件码提醒", "同步到新到站包裹时通知", icon = CdsIcons.Notifications,
+            tone = LifeLook.orange, onToggle = notifyChanged, checked = notifyOn)
+        SettingsDivider()
+        Setting("从短信读取取件码", "近 3 天，仅在本机识别", icon = Icons.Rounded.Sms,
+            tone = LifeLook.green, onToggle = smsChanged, checked = smsOn)
+        SettingsDivider()
+        Setting("取件点合并", "合并同一驿站的不同名称", enabled = data.ready,
+            icon = CdsIcons.Storefront, tone = LifeLook.cyan) { panel = Panel.ALIASES }
+        if (data.removed > 0) {
+            SettingsDivider()
+            Setting("恢复已删除的包裹", "本机有 ${data.removed} 条删除记录",
+                icon = CdsIcons.Restore, tone = LifeLook.teal, enabled = active) { panel = Panel.RESTORE }
+        }
+    }
+    SettingsSection("更多设置") {
+        val warning = when {
+            !notifyOn -> null
+            !notifications -> "系统通知未允许"
+            muted -> "快递通知类别已关闭"
+            else -> null
+        }
+        Setting("提醒诊断", if (diagnostics) null else warning, icon = CdsIcons.Security,
+            tone = LifeLook.violet, expanded = diagnostics) { diagnostics = !diagnostics }
+        if (diagnostics) {
+            SettingsDivider()
             Setting("系统通知", when {
-                !notifications -> "未允许系统通知，点此开启"
+                !notifications -> "点此允许快递通知"
                 muted -> "快递通知分类已关闭，点此开启"
                 else -> "已允许，可按通知类别调整"
-            }) {
+            }, icon = CdsIcons.NotificationsNone, tone = LifeLook.blue) {
                 if (!notifications) requestAccess(false)
                 else ClassLiveUpdates.openNotificationSettings(ctx,
                     channelId = PickupReminderWorker.CHANNEL.takeIf { muted })
             }
-            Setting("测试快递通知",
-                if (notifyOn) "无需绑定账号或等待包裹，发送普通通知"
-                else "请先打开下方的取件码提醒",
-                enabled = data.ready && notifyOn,
-            ) { requestAccess(true) }
+            SettingsDivider()
+            Setting("测试快递通知", if (notifyOn) "立即发送一条测试通知，不查询订单" else "请先开启取件码提醒",
+                enabled = data.ready && notifyOn, icon = CdsIcons.NotificationsActive,
+                tone = LifeLook.orange) { requestAccess(true) }
             if (notifyOn) {
                 BackgroundNoticeTest(NoticeCheck.Target.PARCEL) { title, detail, click ->
-                    Setting(title, detail, click = click)
+                    SettingsDivider()
+                    Setting(title, detail, icon = CdsIcons.Schedule, tone = LifeLook.teal, click = click)
                 }
-                Note("后台测试只验证快递通知通道，不查询订单。实际到站提醒需绑定平台、联网并等待系统调度。")
+                if (notifications && !muted) Column(Modifier.padding(start = 57.dp, end = 16.dp, bottom = 12.dp)) {
+                    val latest by PickupReminderWorker.report.collectAsState()
+                    val report = latest ?: remember(ctx) { PickupReminderWorker.previous(ctx) }
+                    Note(when {
+                        !PickupReminderWorker.eligible(true, data.bindings.values) -> "登录快递平台后开启后台检查。"
+                        else -> {
+                            val status = report?.let {
+                                if (it.status == PollState.CHECKING && System.currentTimeMillis() - it.at > 120_000L)
+                                    "上次任务未完成" else it.status.summary
+                            }
+                            val result = if (report == null) "等待系统首次调度"
+                                else "上次检查 ${report.at.stamp()} · $status"
+                            "$result\n联网时按 $PICKUP_PERIOD_MINUTES 分钟周期申请检查，省电策略可能延后。测试只验证通知，不查询订单。"
+                        }
+                    })
+                }
             }
-            Setting("清空所有包裹数据", danger = true, enabled = active) { panel = Panel.CLEAR }
+            SettingsDivider()
+            Setting("平台保活状态", "账号检查、后台权限和保活记录", enabled = data.ready,
+                icon = CdsIcons.Security, tone = LifeLook.green) { panel = Panel.HEALTH }
+            SettingsDivider()
+            Setting("导出状态摘要", "不包含账号、请求及登录信息", enabled = !busy,
+                icon = CdsIcons.Description, tone = LifeLook.cyan, click = export)
+        }
+        SettingsDivider()
+        Setting("数据管理", icon = CdsIcons.Storage,
+            tone = LifeLook.slate, expanded = manage) { manage = !manage }
+        if (manage) {
+            SettingsDivider()
+            Setting("清空所有包裹数据", "保留平台登录、短信记录和课表",
+                danger = true, icon = CdsIcons.DeleteOutline, enabled = active) { panel = Panel.CLEAR }
         }
     }
     when (panel) {

@@ -11,15 +11,15 @@ import '../../core/engine/logistics_status_engine.dart';
 import '../../core/models/package.dart';
 import '../../core/models/package_status.dart';
 import '../../core/parser/taobao_trace_parser.dart';
-import '../../core/sanitizer/goods_name_cleaner.dart';
-import '../../core/utils/image_url.dart';
+import 'concurrent_order_feed.dart';
+import 'recent_order_feed.dart';
 import '../storage/platform_auth_store.dart';
 import '../sync/sync_history_manager.dart';
 import '../webview/platform_cookie.dart';
 import '../webview/webview_release.dart';
 import 'platform_connector.dart';
 import 'taobao_sync_rules.dart';
-import 'concurrent_limiter.dart';
+import 'progressive_orders.dart';
 import 'sync_optimizer.dart';
 
 void _logTb(String msg) {
@@ -44,6 +44,7 @@ class TaobaoH5Connector implements PlatformConnector {
   final PlatformAuthStore _authStore;
   final List<String> Function()? _getActiveTrackingNumbers;
   final List<Package> Function()? _getLocalPackages;
+  final void Function(Map<String, OrderResolution>)? reconcile;
   /// 本次同步是否忽略「24 小时内已同步」跳过，由用户主动触发的强制重拉置位
   final bool Function()? _shouldForceRefetch;
   /// 本次同步是否忽略「已签收且有轨迹」跳过，由强制重拉入口置位
@@ -69,6 +70,7 @@ class TaobaoH5Connector implements PlatformConnector {
 
   TaobaoH5Connector({
     PlatformAuthStore? authStore,
+    this.reconcile,
     List<String> Function()? getActiveTrackingNumbers,
     List<Package> Function()? getLocalPackages,
     bool Function()? shouldForceRefetch,
@@ -89,10 +91,12 @@ class TaobaoH5Connector implements PlatformConnector {
   Future<bool> isAuthenticated() async => _authStore.isBound('taobao');
 
   bool _cancelled = false;
+  int _orderGeneration = 0;
 
   @override
   Future<void> cancelSync() async {
     _cancelled = true;
+    _orderGeneration++;
     // 递增代际号：上一轮页面迟到的接口响应会被捕获回调丢弃，不混进下一轮。
     _captureGeneration++;
     _capturedCainiaoJson.clear();
@@ -103,6 +107,7 @@ class TaobaoH5Connector implements PlatformConnector {
 
   String? _lastIssue;
   bool _lastSyncSucceeded = false;
+  bool recentLimitReached = false;
 
   @override
   String? get lastIssue => _lastIssue;
@@ -132,17 +137,31 @@ class TaobaoH5Connector implements PlatformConnector {
     _cancelled = false;
     _lastIssue = null;
     _lastSyncSucceeded = false;
+    recentLimitReached = false;
     final cookies = _authStore.getCookies('taobao');
     if (cookies == null || cookies.trim().isEmpty) return;
 
-    _logTb('[Taobao] Starting sync with cookies (len: ${cookies.length})');
-
-    // ── 阶段 1：直连淘宝内嵌菜鸟驿站（Cainiao Station）抓取待取件包裹与真实货架码 ──
-    // 本次同步菜鸟列表里的包裹，阶段 2 用来「以菜鸟为准」（淘宝已签收但驿站还挂着）
-    // P23-b：非 force 且本地已有待取件+码且距上次菜鸟成功 <20min → 跳过 WebView
+    final generation = ++_orderGeneration;
+    final boundAt = _authStore.getBoundTime('taobao');
+    bool stopped() => _cancelled || generation != _orderGeneration ||
+        _authStore.getBoundTime('taobao') != boundAt;
     final forceEarly = _shouldForceRefetch?.call() ?? false;
-    final localEarly = _getLocalPackages?.call() ?? const <Package>[];
+    final localEarly = List<Package>.of(_getLocalPackages?.call() ?? const <Package>[]);
     final cainiaoPackages = <Package>[];
+    final stationDone = Completer<void>();
+    // The station WebView can take most of the platform budget. Do not wait
+    // on it to render shipments or to fetch their carrier information.
+    yield* concurrentOrderFeed(
+      _purchases(cookies, localEarly, forceEarly, cainiaoPackages, stationDone.future, stopped),
+      _station(cookies, localEarly, forceEarly, cainiaoPackages, stationDone, stopped),
+    );
+    if (!stopped() && _lastIssue == null) _lastSyncSucceeded = true;
+  }
+
+  Stream<Package> _station(
+    String cookies, List<Package> localEarly, bool forceEarly, List<Package> cainiaoPackages,
+    Completer<void> done, bool Function() stopped,
+  ) async* {
     try {
       final skipCainiao = shouldSkipCainiaoWebView(
         force: forceEarly,
@@ -154,15 +173,17 @@ class TaobaoH5Connector implements PlatformConnector {
         cainiaoPackages.addAll(localCainiaoSeedForPriority(localEarly));
       } else {
         final cainiaoResult = await _fetchCainiaoStationPackages(cookies);
-        if (_cancelled) return;
+        if (stopped()) return;
         final cainiaoItems = cainiaoResult.items;
         // 日志只记数量，不打印运单号、取件码、驿站名
         _logTb('[Cainiao] 阶段 1 产出待取件包裹 ${cainiaoItems.length} 个');
         if (cainiaoResult.succeeded) {
           await _syncHistory.recordCainiaoSuccess();
+        } else if (!stopped()) {
+          _lastIssue ??= '淘宝驿站信息未完全同步';
         }
         for (final item in cainiaoItems) {
-          if (_cancelled) return;
+          if (stopped()) return;
           final cn = Package(
             id: 'CN_${item.trackingNumber}',
             trackingNumber: item.trackingNumber,
@@ -181,106 +202,79 @@ class TaobaoH5Connector implements PlatformConnector {
         }
       }
     } catch (e) {
+      if (!stopped()) _lastIssue ??= '淘宝驿站暂时无法更新';
       _logTb('[Cainiao] 阶段 1 异常：${e.runtimeType}');
+    } finally {
+      done.complete();
     }
+  }
 
-    if (_cancelled) return;
-
-    // ── 阶段 2：淘宝已买到的宝贝订单列表与在途物流 ──
+  Stream<Package> _purchases(
+    String cookies, List<Package> local, bool force, List<Package> cainiaoPackages,
+    Future<void> stationDone, bool Function() stopped,
+  ) async* {
     final client = http.Client();
     try {
-      // 1. 获取买家最近订单列表
-      final orders = await _fetchBoughtOrders(client, cookies);
-      if (orders == null || _cancelled) return;
-      // 2. 只对订单列表里有「查看物流」按钮的订单请求 SSR 物流详情；
-      //    饿了么等订单（bizType 5000）没有这个按钮，请求详情只会返回 JUMP_302
-      final withLogistics = orders.where((o) => o.hasLogistics).toList();
-      _logTb('[Taobao] 订单 ${orders.length} 个，有「查看物流」${withLogistics.length} 个，'
-          '跳过 ${orders.length - withLogistics.length} 个');
-
-      // 已签收订单只请求一次：本地已有、已签收且轨迹不为空的跳过（除非 forceSignedDetail）
-      final local = _getLocalPackages?.call() ?? const <Package>[];
-      final force = _shouldForceRefetch?.call() ?? false;
-      final forceSignedDetail = _shouldForceSignedDetail?.call() ?? false;
-
-      // ⚡ 优化：智能跳过最近已同步的订单（24小时内）；强制重拉时忽略该窗口
-      final needFetchOrders = SyncOptimizer.filterNeedsFetch<_TbOrder>(
-        orders: withLogistics,
-        localPackages: local,
-        getOrderId: (order) => order.orderId,
-        idPrefix: 'TB_',
-        recentThreshold: const Duration(hours: 24),
-        force: force,
+      final budget = Stopwatch()..start();
+      final decisions = <String,OrderResolution>{};
+      final forceSigned = _shouldForceSignedDetail?.call() ?? false;
+      final pages = recentOrderPages(
+        (page) async {
+          // Bound page traversal separately: leave time for the latest
+          // logistics and the station even on a large order history.
+          final left = Duration(seconds: force ? 14 : 9) - budget.elapsed;
+          if (left <= Duration.zero) throw TimeoutException('list');
+          return _fetchBoughtOrders(client,
+              _authStore.getCookies('taobao') ?? cookies, page).timeout(left);
+        },
+        cancelled: stopped,
+        limit: force ? foregroundOrderPages : backgroundOrderPages,
+        onLimit: () => recentLimitReached = true,
+        onResolutions: decisions.addAll,
       );
-
-      // 保留旧的已签收跳过逻辑（作为额外的过滤）
-      final finalNeedFetch = <_TbOrder>[];
-      var skippedSigned = 0;
-      for (final order in needFetchOrders) {
-        final localPkg = findLocalTaobaoPackage(local, order.orderId);
-        if (shouldSkipSignedDetail(localPkg, force: forceSignedDetail)) {
-          skippedSigned++;
-          continue;
-        }
-        finalNeedFetch.add(order);
-      }
-
-      _logTb('[Taobao] 智能跳过（24h内已同步）${withLogistics.length - needFetchOrders.length} 个，'
-          '已签收且本地有轨迹跳过 $skippedSigned 个，需拉取详情 ${finalNeedFetch.length} 个');
-
-      // ⚡ 优化：并发拉取订单详情（限制并发数为 3），完成一单即流式产出
-      final executor = ThrottledExecutor(
-        maxConcurrent: 3,
-        minDelay: const Duration(milliseconds: 100),
-        maxDelay: const Duration(milliseconds: 300),
-      );
-
       var parsedCount = 0;
       var failedCount = 0;
       var cainiaoOverrides = 0;
-
-      if (finalNeedFetch.isNotEmpty) {
-        final detailStream = StreamController<({_TbOrder order, _TbParcel? parcel})>();
-        var remaining = finalNeedFetch.length;
-
-        // P23-a：详情任务必须吃 finalNeedFetch（已签收有轨迹已滤），与上面日志一致
-        for (final order in finalNeedFetch) {
-          executor.execute(() async {
-            if (_cancelled) return null;
-            return await _fetchSsrLogistics(client, cookies, order.orderId);
-          }).then((parcel) {
-            if (!detailStream.isClosed) {
-              detailStream.add((order: order, parcel: parcel));
-            }
-          }, onError: (_) {
-            if (!detailStream.isClosed) {
-              detailStream.add((order: order, parcel: null));
-            }
-          }).whenComplete(() {
-            remaining--;
-            if (remaining == 0 && !detailStream.isClosed) {
-              detailStream.close();
-            }
-          });
+      final deferredSigned = <(RecentOrder, Package)>[];
+      var missedActive = false;
+      final stream = progressiveOrders<_TbParcel>(
+        pages: pages,
+        cancelled: stopped,
+        historyLimit: force ? 12 : 3,
+        shouldFetch: (order) {
+          final current = findLocalTaobaoPackage(local,order.orderId);
+          if (shouldSkipSignedDetail(current,force: forceSigned)) return false;
+          return !SyncOptimizer.shouldSkipDetailFetch(
+            localPackage: current,force: force,
+            recentThreshold: const Duration(minutes: 12),
+          );
+        },
+        fetch: (order) => _fetchSsrLogistics(client,
+            _authStore.getCookies('taobao') ?? cookies,order.orderId),
+        listIncomplete: () {
+          _lastIssue ??= '淘宝订单列表未完全同步，已保留可用记录';
+        },
+      );
+      await for (final result in stream) {
+        if (stopped()) return;
+        final order = result.order;
+        if (result.preview) {
+          final preview = order.preview(local);
+          if (preview != null) yield preview;
+          continue;
         }
-
-        await for (final result in detailStream.stream) {
-          if (_cancelled) {
-            await detailStream.close();
-            break;
-          }
-
-          final order = result.order;
-          final parcel = result.parcel;
-
+        final parcel = result.detail;
           if (parcel == null) {
+            if (order.active == PackageStatus.transit || order.active == PackageStatus.delivering) {
+              missedActive = true;
+            }
             failedCount++;
           } else {
             parsedCount++;
             final status = parcel.derivedStatus ?? _resolveStatus(parcel.stateLabel);
             final tbPkg = Package(
               id: taobaoPackageId(order.orderId),
-              trackingNumber: parcel.mailNo.isNotEmpty ? parcel.mailNo : order.orderId,
+              trackingNumber: parcel.mailNo,
               courier: courierFromName(parcel.cpName),
               goodsName: order.goodsName,
               goodsImageUrl: order.goodsPic.isNotEmpty ? order.goodsPic : null,
@@ -294,21 +288,33 @@ class TaobaoH5Connector implements PlatformConnector {
               addedAt: DateTime.now(),
               rawTimelineJson: parcel.rawTimelineJson,
             );
-            // 淘宝已签收但菜鸟驿站还挂着且有取件码 → 以菜鸟为准（用户手动已取 / 归档的不改）
-            final localPkg = findLocalTaobaoPackage(local, order.orderId);
-            final finalPkg = applyCainiaoPriority(tbPkg, cainiaoPackages, local: localPkg);
-            if (!identical(finalPkg, tbPkg)) cainiaoOverrides++;
-            yield finalPkg;
+            // Signed by an agent does not mean the student has picked it up.
+            // Wait for the station only for signed rows, never for active ones.
+            if (status == PackageStatus.pickedUp) {
+              deferredSigned.add((order, tbPkg));
+            } else {
+              yield tbPkg;
+            }
           }
-        }
       }
-
-      _logTb('[Taobao] 物流详情（并发拉取）：已签收且本地有轨迹跳过 $skippedSigned 个，'
+      if (stopped()) return;
+      await stationDone;
+      if (stopped()) return;
+      if (missedActive) _lastIssue ??= '淘宝部分在途订单尚未获取轨迹';
+      for (final (order, signed) in deferredSigned) {
+        if (stopped()) return;
+        final previous = findLocalTaobaoPackage(local, order.orderId);
+        final row = applyCainiaoPriority(signed, cainiaoPackages, local: previous);
+        if (!identical(row, signed)) cainiaoOverrides++;
+        yield row;
+      }
+      if (!stopped() && decisions.isNotEmpty) reconcile?.call(decisions);
+      _logTb('[Taobao] 物流详情（并发拉取）：'
           '请求 ${parsedCount + failedCount} 个，解析成功 $parsedCount 个，失败 $failedCount 个，'
           '已签收但菜鸟仍待取改回待取件 $cainiaoOverrides 个');
 
       // ── 阶段 3：先批量拉菜鸟驿站多包裹取件码，再对漏网运单号逐单兜底查货架码 ──
-      if (!_cancelled && _getActiveTrackingNumbers != null) {
+      if (!stopped() && _getActiveTrackingNumbers != null) {
         final resolvedTns = <String>{};
         var batchHits = 0;
 
@@ -316,7 +322,7 @@ class TaobaoH5Connector implements PlatformConnector {
         try {
           final listItems = await _queryCainiaoStationList(client, cookies);
           for (final item in listItems) {
-            if (_cancelled) break;
+            if (stopped()) break;
             final tn = item.trackingNumber.trim();
             if (item.pickupCode.trim().isEmpty || tn.isEmpty) continue;
             resolvedTns.add(tn.toUpperCase());
@@ -341,7 +347,7 @@ class TaobaoH5Connector implements PlatformConnector {
         }
 
         // 2) 仅对多包裹列表未命中的漏网运单号逐单按运单号补查，避免重复请求
-        if (!_cancelled) {
+        if (!stopped()) {
           try {
             final activeTns = _getActiveTrackingNumbers();
             // 打码单号（含 *）查不到菜鸟，直接跳过
@@ -352,9 +358,9 @@ class TaobaoH5Connector implements PlatformConnector {
             ];
             var targetedHits = 0;
             for (final tn in remainingTns) {
-              if (_cancelled) break;
+              if (stopped()) break;
               final item = await _queryCainiaoByMailNo(client, cookies, tn);
-              if (item != null && item.pickupCode.isNotEmpty) {
+              if (!stopped() && item != null && item.pickupCode.isNotEmpty) {
                 targetedHits++;
                 yield Package(
                   id: 'CN_$tn',
@@ -380,10 +386,8 @@ class TaobaoH5Connector implements PlatformConnector {
         }
       }
 
-      if (_lastIssue == null && !_cancelled) {
-        _lastSyncSucceeded = true;
-      }
     } catch (e) {
+      if (!stopped()) _lastIssue ??= '淘宝同步暂未完成，已保留可用记录';
       // 网络/解析异常容错；只记异常类型，异常文本可能带请求 URL（含订单号）
       _logTb('[Taobao] Stage 2/3 中断：${e.runtimeType}');
     } finally {
@@ -903,10 +907,10 @@ class TaobaoH5Connector implements PlatformConnector {
     return list;
   }
 
-  Future<List<_TbOrder>?> _fetchBoughtOrders(http.Client client, String cookies) async {
+  Future<RecentOrderPage?> _fetchBoughtOrders(http.Client client, String cookies, int page) async {
     final dataObj = {
       'tabCode': 'all',
-      'page': 1,
+      'page': page,
       'OrderType': 'OrderList',
       'templateConfigVersion': '0',
       'appName': 'tborder',
@@ -926,63 +930,7 @@ class TaobaoH5Connector implements PlatformConnector {
 
     if (rawJson == null) return null;
 
-    final orders = <_TbOrder>[];
-    try {
-      final jsonStr = stripJsonp(rawJson);
-      final root = jsonDecode(jsonStr) as Map<String, dynamic>;
-      final data = root['data'] as Map<String, dynamic>?;
-      if (data == null) return null;
-
-      dynamic inner = data['data'];
-      if (data['result'] != null && data['result'] is String) {
-        try {
-          inner = jsonDecode(data['result'] as String);
-        } catch (_) {}
-      }
-
-      if (inner is Map<String, dynamic>) {
-        final mainOrders = inner['mainOrders'] as List<dynamic>?;
-        if (mainOrders != null) {
-          for (final o in mainOrders) {
-            if (o is! Map<String, dynamic>) continue;
-            final id = (o['id']?.toString() ?? '').trim();
-            if (id.isEmpty) continue;
-            final statusInfo = o['statusInfo'] as Map<String, dynamic>?;
-            final statusText = statusInfo?['text']?.toString() ?? '';
-
-            // 过滤关闭、退款订单
-            if (statusText.contains('关闭') || statusText.contains('退款')) continue;
-
-            String title = '';
-            String pic = '';
-            final subOrders = o['subOrders'] as List<dynamic>?;
-            if (subOrders != null && subOrders.isNotEmpty) {
-              final sub = subOrders[0] as Map<String, dynamic>;
-              final itemInfo = sub['itemInfo'] as Map<String, dynamic>?;
-              title = GoodsNameCleaner.clean(itemInfo?['title']?.toString() ?? '');
-              pic = itemInfo?['pic']?.toString() ?? '';
-              // 淘宝返回协议相对 URL（//img.alicdn.com/...），不补 scheme 会导致 Image.network 加载失败
-              pic = normalizeImageUrl(pic);
-            }
-
-            orders.add(_TbOrder(
-              orderId: id,
-              statusText: statusText,
-              goodsName: title,
-              goodsPic: pic,
-              hasLogistics: TaobaoTraceParser.orderHasLogistics(o),
-            ));
-          }
-        }
-      } else {
-        _logTb('[Taobao] 订单列表没有 mainOrders 结构');
-        return null;
-      }
-    } catch (e) {
-      _logTb('[Taobao] 订单列表解析失败：${e.runtimeType}（已解析 ${orders.length} 个）');
-      return null;
-    }
-    return orders;
+    return RecentOrderPage.parse(jsonDecode(stripJsonp(rawJson)), page);
   }
 
   /// 请求物流详情 SSR 页并交给 [TaobaoTraceParser] 解析。
@@ -1245,6 +1193,7 @@ class TaobaoH5Connector implements PlatformConnector {
   static String stripJsonp(String raw) {
     var s = raw.trim();
     final m = _jsonpPrefixReg.firstMatch(s);
+    if (m != null && s.endsWith(';')) s = s.substring(0, s.length - 1).trimRight();
     if (m != null && s.endsWith(')')) {
       s = s.substring(m.end, s.length - 1).trim();
     }
@@ -1267,24 +1216,6 @@ class TaobaoH5Connector implements PlatformConnector {
   /// 状态标签是否表示「已签收」（P44：收紧，禁止裸「完成」）
   bool _isSignedLabel(String label) =>
       LogisticsStatusEngine.isStrictOrderSignedLabel(label);
-}
-
-class _TbOrder {
-  final String orderId;
-  final String statusText;
-  final String goodsName;
-  final String goodsPic;
-
-  /// 订单列表 statusInfo.operations 里有「查看物流」
-  final bool hasLogistics;
-
-  _TbOrder({
-    required this.orderId,
-    required this.statusText,
-    required this.goodsName,
-    required this.goodsPic,
-    required this.hasLogistics,
-  });
 }
 
 class _TbParcel {

@@ -1,5 +1,7 @@
 package com.schedule.rachelding.ui.profile
 
+import com.schedule.rachelding.ui.common.lifeTouch
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.schedule.rachelding.notify.BoundaryRecovery
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +54,6 @@ import com.schedule.rachelding.ui.theme.InkGray
 import com.schedule.rachelding.ui.theme.InkMid
 import com.schedule.rachelding.ui.theme.InkDark
 import com.schedule.rachelding.ui.theme.cds.CdsIcons
-import com.schedule.rachelding.ui.theme.cds.CdsMotion
 import com.schedule.rachelding.ui.theme.cds.CdsRadius
 import com.schedule.rachelding.ui.theme.cds.CdsSpace
 import com.schedule.rachelding.ui.theme.cds.CdsType
@@ -255,6 +257,10 @@ internal fun ClassReminderSettings(viewModel: MainViewModel) {
             else "提醒由系统闹钟排程驱动，不需要常驻后台服务。",
         )
 
+        val lastPlan by BoundaryRecovery.report.collectAsStateWithLifecycle()
+        if (notifyGranted && !blockedLive) {
+            lastPlan?.let { SettingsHint(it.text()) }
+        }
         // ── 测试通知：只占一行，点开是二级列表 ──
         SettingsSection {
             SettingsItem(
@@ -308,7 +314,7 @@ internal fun ClassReminderSettings(viewModel: MainViewModel) {
                     ClassNoticeTest.Demo.entries.forEach { demo ->
                         Row(
                             Modifier.fillMaxWidth()
-                                .clickable {
+                                .lifeTouch().clickable {
                                     showTestPicker = false
                                     val since = System.currentTimeMillis()
                                     if (ClassNoticeTest.post(context, demo, s)) {
@@ -347,7 +353,7 @@ private fun RowScope.AdvanceChip(text: String, selected: Boolean, onClick: () ->
                     RoundedCornerShape(CdsRadius.xl),
                 )
             )
-            .clickable(onClick = onClick)
+            .lifeTouch().clickable(onClick = onClick)
             .padding(vertical = CdsSpace.sm),
         contentAlignment = Alignment.Center,
     ) {

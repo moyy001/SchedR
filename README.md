@@ -1,93 +1,137 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/campus/cover-dark.svg">
-  <img src="docs/campus/cover.svg" width="100%" alt="SchedR 校园版 · 课表只排一次，作息跟着教学周走。">
-</picture>
+<div align="center">
 
-# SchedR 校园版
+<a href="https://moyy001.github.io/SchedR-Pro/"><img src="site/assets/share.png" alt="SchedR-Pro · 校园的一天，一目了然。Android 应用实测画面" width="100%"></a>
 
-**不登录也能排课。** 早上看第一节课几点开始，课间看下一节在哪儿上，回宿舍前顺路查取件码。
+# SchedR-Pro
 
-**Android 8.0+**　·　**2.1.101 (258)**　·　Kotlin / Jetpack Compose　·　Flutter 内嵌模块
+**把课表、作息、取件和生活扫码放在一起的 Android 校园助手。**
 
-**[下载 Android 安装包 · 38.8 MiB](https://github.com/moyy001/SchedR-Campus/releases/download/v2.1.101/SchedR-Campus-2.1.101.apk)**　·　[版本说明与校验文件](https://github.com/moyy001/SchedR-Campus/releases/tag/v2.1.101)
+<a href="https://github.com/moyy001/SchedR-Pro/releases/latest"><img alt="正式版" src="https://img.shields.io/github/v/release/moyy001/SchedR-Pro?color=176edc&amp;label=release&amp;style=flat"></a>
+<a href="https://github.com/moyy001/SchedR-Pro/releases"><img alt="Release 文件总下载量" src="https://img.shields.io/github/downloads/moyy001/SchedR-Pro/total?color=358665&amp;label=downloads"></a>
+<a href="https://github.com/moyy001/SchedR-Pro/actions/workflows/android.yml"><img alt="Android 构建及测试状态" src="https://github.com/moyy001/SchedR-Pro/actions/workflows/android.yml/badge.svg?branch=main"></a>
+<a href="https://github.com/moyy001/SchedR-Pro/actions/workflows/pages.yml"><img alt="官网构建状态" src="https://github.com/moyy001/SchedR-Pro/actions/workflows/pages.yml/badge.svg"></a>
+<a href="parcly/LICENSE"><img alt="含 Parcly 的组合版本 GPL v3" src="https://img.shields.io/badge/bundle-GPL_v3-63539d"></a>
+<a href="LICENSE"><img alt="原有代码 MIT" src="https://img.shields.io/badge/upstream-MIT-52657c"></a>
 
-[第一次使用](#第一次使用)　·　[课程与作息](docs/GUIDE.md)　·　[快递账号](#快递账号)　·　[常见问题](docs/GUIDE.md#常见问题)　·　[构建](BUILD.md)　·　[隐私](PRIVACY.md)　·　[来源与许可](#来源与许可)
+[**官方网站**](https://moyy001.github.io/SchedR-Pro/)　·　[**立即下载**](https://github.com/moyy001/SchedR-Pro/releases/latest)　·　[使用指南](docs/GUIDE.md)　·　[完整更新日志](CHANGELOG.md)　·　[反馈问题](https://github.com/moyy001/SchedR-Pro/issues)
 
-> [!IMPORTANT]
-> ## 使用声明（请先阅读）
->
-> 本项目**仅供个人学习、研究与个人非商业使用**。
->
-> **禁止任何形式的商业或盈利行为**，包括但不限于：
-> - 出售、出租、收费分发本软件或其衍生作品；
-> - 将本软件或修改版集成进任何商业产品、付费服务；
-> - 利用本软件提供付费代做、代挂、代抢、代登录等服务；
-> - 以本软件为载体投放广告、导流、售卖数据或账号。
->
-> 二次分发须完整保留本声明、原作者信息与许可证文件。
-> 如需商业授权，请先取得作者书面许可；违反者后果自负。
-> 详细条款见 [`USE-POLICY.md`](./USE-POLICY.md)。
+</div>
 
-## 界面预览
+---
 
-| 今日安排 | 快递取件 | 平台账号 |
-| :---: | :---: | :---: |
-| [![首页：时间线和下一节课](docs/campus/home.png)](docs/campus/home.png) | [![取件助手：待取件、运输中、已完成](docs/campus/parcels.png)](docs/campus/parcels.png) | [![快递里的我的：三平台均未登录](docs/campus/accounts.png)](docs/campus/accounts.png) |
+打开首页，先看到今天还剩什么课。单周早上跑操、双周提前上课，不用每周重写课表。课间想查包裹、放学去取件或在宿舍扫设备，也不必先录入教务账号。
 
-截图来自 2.1.101 的 Android 模拟器，未绑定个人账号。点击图片可查看原图。
+> **下载哪个？** Android 8.0 及以上、支持 `arm64-v8a` 的手机，请在 [下载中心](https://moyy001.github.io/SchedR-Pro/#download) 选择 **APK**。换自旧校园版，先[导出备份并迁移](INSTALL.md)，不要先卸载旧应用。此处提供公开版，首装不预置课表和账号。
 
-## 第一次使用
+## 从第一节课到晚自习
 
-1. **校准本周。** 在首次引导中选学期，核对第一周的周一和总周数。如果学校通知说现在是第 18 周，直接用「校准本周」，不要靠自然周推算。
-2. **添加课程。** 打开「课程」，点右上角 **＋**。默认上午四节、下午两节；1–2、3–4、5–6 节各录一次，课间照常保留。
-3. **设置作息。** 「我的 → 课程表设置 → 上课时间」可以改各节起止、检查时间和晚自习。只改某一天时，去「学校作息」做单日调整。
-4. **按需开提醒。** 起床和上课提醒默认关闭，互不依赖。可在「课程表设置」发送测试通知，检查系统是否允许展示。
+<table>
+  <tr>
+    <td width="33%" align="center"><a href="site/assets/home.webp"><img src="site/assets/home.webp" width="222" alt="首页：今天的日程与常用入口"></a><br><b>今天</b></td>
+    <td width="34%" align="center"><a href="site/assets/course.webp"><img src="site/assets/course.webp" width="222" alt="课程：显示每节的起止时间、地点和课程"></a><br><b>这一周</b></td>
+    <td width="33%" align="center"><a href="site/assets/night.webp"><img src="site/assets/night.webp" width="222" alt="课表深色模式实测"></a><br><b>深色模式</b></td>
+  </tr>
+</table>
 
-| 想做什么 | 从哪里进入 |
+| 需要时 | 可以这样用 |
 | :--- | :--- |
-| 查看下节课、课间、晚自习后的休息安排 | 首页 → 今日时间线 |
-| 改课程名、教室、老师或授课周次 | 我的 → 课程表设置 → 管理已添加课程 |
-| 校准周次、改总周数或显示周末 | 我的 → 课程表设置 |
-| 查包裹、复制取件码、查看物流 | 快递 → 快递 |
-| 查看出库身份码，或切换快递账号 | 快递 → 身份码 / 我的 |
+| **先排好一周** | 从空课表开始，或导入可移除的示例。记录科目、教室、老师和周次，单双周的课程与钟点分别管理。 |
+| **临时调课** | 在日历里调整指定日期，连堂课按节次更新。桌面小组件、课前提醒和课中状态按需开启。 |
+| **下课去取件** | 在「快递 → 我的」登录对应平台。进入快递页自动发起更新，按待取件、在途、已完成查看。身份码与包裹复用同一平台有效登录。 |
+| **宿舍楼下扫码** | 洗烘、饮水、淋浴、吹风使用一个入口，支持相机和相册识别。公开版只负责识别与引导，不会直接启动设备或扣费。 |
+| **按习惯调整** | 在「我的」切换系统、浅色或深色主题，单独控制液态玻璃。可以调整底栏顺序、隐藏入口、备份本地数据。 |
 
-[查看单双周与冬夏季时间表、提醒设置和排查方法 →](docs/GUIDE.md)
+<div align="center">
+<a href="site/assets/periods.webp"><img src="site/assets/periods.webp" width="23%" alt="作息：单双周与冬夏季"></a>
+<a href="site/assets/parcel.webp"><img src="site/assets/parcel.webp" width="23%" alt="快递：未绑定平台"></a>
+<a href="site/assets/life.webp"><img src="site/assets/life.webp" width="23%" alt="生活：统一扫码入口"></a>
+<a href="site/assets/theme.webp"><img src="site/assets/theme.webp" width="23%" alt="我的：外观与材质"></a>
 
-## 快递账号
+<sub>Android 模拟器上的公开版实测画面 · 课表为内置示例，不包含个人数据 · 点击图片放大</sub>
 
-**一个平台登录一次，查件和亮码共用。** 这里的「我的」是打开快递后出现的独立底栏，不是校园版首页右下角的「我的」。
+</div>
 
-| 步骤 | 操作 |
-| :--- | :--- |
-| ① 登录 | 在「快递 → 我的」选淘宝／天猫、京东或拼多多，点「网页登录」。只绑定自己需要的平台。 |
-| ② 找件 | 返回「快递」刷新。查看待取件、运输中和已完成的包裹，点包裹看物流详情。 |
-| ③ 出库 | 在「身份码」选择已登录的平台。出库身份码由平台签发，不是包裹上的取件码。 |
-| ④ 换号 | 在同一个「我的」页面切换或解除绑定。清空已同步的包裹和退出账号是两个不同操作。 |
+## 三步上手
 
-同一安装内，只有**同一平台、同一账号且登录仍有效**时才能复用登录。过期或平台要求本人验证时仍需按提示操作。平台未返回取件码或不支持亮码时，应用不会生成替代码。
+1. **安装。** 从 [Releases](https://github.com/moyy001/SchedR-Pro/releases/latest) 下载 APK，按 [安装说明](INSTALL.md) 比对 `SHA256SUMS.txt`。仅授予所用功能需要的权限。
+2. **校准。** 在「我的 → 课程表设置」配置学期、本周、上课时间，再到「课程」点右上角 **＋**。要试用，可在空白课表中导入示例。
+3. **开提醒。** 先核对下一节课的日期和时间，再允许通知。在「快递 → 我的」登录需要的平台，其余平台可不登录。
 
-## 安装与开发
+[配置课程与作息](docs/GUIDE.md#第一天)　·　[排查通知](docs/GUIDE.md#提醒与后台)　·　[账号与隐私](PRIVACY.md)
 
-- 手机安装请在 [Releases](https://github.com/moyy001/SchedR-Campus/releases/tag/v2.1.101) 下载 `SchedR-Campus-2.1.101.apk`。仓库为私有时，下载前需登录有访问权限的 GitHub 账号。
-- 需要自行编译时，请按 [BUILD.md](BUILD.md) 构建。GitHub 的源码 ZIP 不是安装包。
-- 公开版应用 ID 是 `com.schedule.rachelding.campus.share`，与个人测试版独立。首装不预填个人课表、快递订单和账号。覆盖升级需应用 ID 与签名一致。
-- 新装、迁移或提交反馈前，请阅读 [数据与权限](PRIVACY.md)。请勿在 Issue 或截图中展示身份码、手机号、运单、登录凭据或真实课表。
+## 更新速览
+
+<!-- release-summary:start -->
+**当前开发版 · Unreleased**　[正式版本与发布日期](https://github.com/moyy001/SchedR-Pro/releases/latest)
+
+- 课程支持从示例开始，常用服务放在同一底栏。统一主页与快递的胶囊、切页和按钮反馈。
+- 「我的」集中设置配色和材质。快递账号按平台管理，诊断及数据操作默认收起。
+- 固定流星启动图标，改进连堂节次刷新。Pro 公开版使用独立应用 ID 与签名。
+
+<!-- release-summary:end -->
+
+[阅读完整记录](CHANGELOG.md) · 日志分开标明 GitHub 正式版本、仅本地的开发构建和无法确认的历史信息。
+
+## 安装包、源码和部署
+
+| Release 文件 | 用途 | 入口 |
+| --- | --- | --- |
+| `SchedR-Pro-v…-Android-arm64-v8a.apk` | 已签名的 Android 安装包 | [手机下载](https://moyy001.github.io/SchedR-Pro/#download) |
+| `SchedR-Pro-v…-Source.zip` | 对应 Git 标签的源码，含构建说明、许可证和 Gradle Wrapper | [源码构建](BUILD.md) |
+| `SchedR-Pro-v…-Deploy.zip` | 静态官网、离线版本快照及说明文档，不是 App | [官网维护](docs/RELEASING.md) |
+| `SHA256SUMS.txt` | 以上三个文件的校验清单 | [下载清单](https://github.com/moyy001/SchedR-Pro/releases/latest/download/SHA256SUMS.txt) |
+
+没有 Windows 安装程序、iOS 客户端或便携版。GitHub 自动生成的 Source code 链接不等同于签名安装包。历史版本保留原有命名。
+
+### 目录和技术实现
+
+| 目录 | 职责 |
+| --- | --- |
+| [app](app) | Kotlin、Jetpack Compose、Mochi Compose；课程、配置、提醒、桌面组件与校园服务界面。 |
+| [parcly](parcly) | Dart / Flutter 模块处理快递平台登录和同步；与 Android 宿主共享一个应用入口。 |
+| [site](site) | 原生 HTML、CSS、JavaScript。使用本地实测截图、部署时生成的版本快照及 GitHub Releases API。 |
+| [tools](tools) · [.github/workflows](.github/workflows) | 发行检查、签名核对、归档、校验清单、Pages 构建和部署。 |
+
+在准备好 JDK 21、Android SDK 36、Flutter 3.41.9 与 Python 3.11+ 的环境中：
+
+```sh
+git clone https://github.com/moyy001/SchedR-Pro.git
+cd SchedR-Pro
+flutter precache --android
+./gradlew -PpythonExe=python3 :app:testDebugUnitTest :app:assemblePreview
+```
+
+Windows 请使用 `.\gradlew.bat -PpythonExe=python`。预览包与正式包签名不同。详见[构建和验证](BUILD.md)及[如何发版](docs/RELEASING.md)。
+
+## 常见问题
 
 <details>
-<summary><strong>开发者导航 · 作息规则、提醒、快递与测试</strong></summary>
+<summary>更新后桌面是不是会出现两个应用？</summary>
 
-| 模块 | 从这里读起 |
-| :--- | :--- |
-| 学期、跑操、晚自习和临时变动 | [CampusCalendar.kt](app/src/main/java/com/schedule/rachelding/data/model/CampusCalendar.kt) · [SchoolBells.kt](app/src/main/java/com/schedule/rachelding/data/model/SchoolBells.kt) |
-| 首页状态与日程 | [agenda](app/src/main/java/com/schedule/rachelding/ui/agenda) |
-| 课程提醒与起床闹钟 | [notify](app/src/main/java/com/schedule/rachelding/notify) |
-| Android 快递页面与身份码 | [app/ui](app/src/main/java/com/aggapp/app/ui) · [BoundIdentity.kt](app/src/main/java/com/aggapp/app/di/BoundIdentity.kt) |
-| 内嵌登录与包裹同步 | [campus](parcly/lib/campus) · [适配说明](parcly/UPSTREAM.md) |
-| 测试 | [Android 单元测试](app/src/test) · [Flutter 共享登录测试](parcly/test/shared_identity_test.dart) |
-
-提交改动请注明复现步骤、系统版本和测试结果。作息改动请同时检查单双周、跨天和临时调整；账号改动使用模拟会话，不要提交真实数据或签名文件。
-
+Pro 与旧校园版的包名不同，可以同时存在。迁移后逐项检查课程、周次与作息。请重新登录所需平台，再决定是否移除旧版。
 </details>
+
+<details>
+<summary>已经打开通知，为什么不一定看到实况或灵动岛？</summary>
+
+先区分通知栏无消息、提醒延迟和系统未展示实况。核对通知分类、后台限制与任务时间，具体见[提醒排查](docs/GUIDE.md#提醒与后台)。各系统的展示与保活策略不同。
+</details>
+
+<details>
+<summary>需要统一的学校、快递、生活账号吗？</summary>
+
+不用。课表本地使用。购物平台按需分别授权，只有同一平台的有效会话才可复用。公开版不包含个人生活模块或测试凭据。
+</details>
+
+<details>
+<summary>为什么官网能打开，但动态版本信息没更新？</summary>
+
+页面在 GitHub API 不可用时保留最近一次部署快照。以 [GitHub Releases](https://github.com/moyy001/SchedR-Pro/releases) 为准，维护者可按[部署指南](docs/RELEASING.md)检查 Actions。
+</details>
+
+## 参与项目
+
+欢迎报告问题或提交改进。请先阅读 [贡献指南](CONTRIBUTING.md)，提供机型、系统版本、复现步骤和脱敏截图。不上传签名文件、令牌、订单、手机号或未打码的身份码。
 
 ## 来源与许可
 

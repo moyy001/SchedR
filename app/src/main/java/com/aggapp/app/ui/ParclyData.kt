@@ -29,6 +29,21 @@ internal fun parcelPlatform(key: Any?) = when (key) {
     else -> null
 }
 
+internal enum class FetchResult(val summary: String) {
+    OK("已更新"),
+    RECENT("已更新近期订单，较早的订单可能未显示"),
+    EXPIRED("登录已失效，请重新登录"),
+    TIMEOUT("连接超时，保留上次记录"),
+    TRACKS("部分物流轨迹未返回"),
+    STATION("驿站信息未完全更新"),
+    LIST("订单列表未拉完整"),
+    INCOMPLETE("更新未完成，保留上次记录");
+
+    companion object {
+        fun parse(code: String?) = entries.find { it.name.equals(code, ignoreCase = true) }
+    }
+}
+
 internal data class AccountHealth(
     val enabled: Boolean,
     val summary: String,
@@ -47,8 +62,11 @@ internal data class SyncedParcel(
     val courier: String,
     val canRestore: Boolean,
 ) {
+    // A pending platform order isn't a shipment. Ignore old or mismatched timeline rows.
+    val hasShipment: Boolean get() = item.shippingPhase != "pendingShipment"
+
     fun detail(raw: Any?): ExpressDetail {
-        val tracks = (raw as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty().map {
+        val tracks = if (!hasShipment) emptyList() else (raw as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty().map {
             TrackPoint(it.text("op"), it.text("time"), it.text("text"))
         }
         return ExpressDetail(
@@ -71,6 +89,8 @@ internal data class ParcelState(
     val issue: Boolean = false,
     val bindings: Map<Platform, Binding> = emptyMap(),
     val boundAt: Map<Platform, Long> = emptyMap(),
+    val syncedAt: Map<Platform, Long> = emptyMap(),
+    val outcomes: Map<Platform, FetchResult> = emptyMap(),
     val packages: Map<String, SyncedParcel> = emptyMap(),
     val aliases: Map<String, String> = emptyMap(),
     val points: List<String> = emptyList(),
@@ -115,6 +135,9 @@ internal fun parseParcelState(payload: Map<*, *>): ParcelState {
             summary = row.text("title") ?: row.text("place") ?: label,
             imageUrl = row.text("image")?.takeIf { it.startsWith("https://") },
             status = status,
+            shippingPhase = row.text("status")?.takeIf {
+                status == ExpressStatus.IN_TRANSIT && it in setOf("pendingShipment", "transit", "delivering")
+            },
             arrivedAt = row.long("arrived"),
         )
         item.id to SyncedParcel(id, item, label, row.text("courier").orEmpty(), row["status"] == "pickedUp")
@@ -123,6 +146,17 @@ internal fun parseParcelState(payload: Map<*, *>): ParcelState {
         ready = true,
         syncing = payload["syncing"] == true,
         issue = payload["hasIssue"] == true,
+        syncedAt = accounts.mapNotNull { row ->
+            val id = row.platform() ?: return@mapNotNull null
+            val grant = row.long("boundAt") ?: return@mapNotNull null
+            if (Binding.from(row["state"]) == Binding.NONE) return@mapNotNull null
+            row.long("lastSuccess")?.takeIf { it >= grant }?.let { id to it }
+        }.toMap(),
+        outcomes = accounts.mapNotNull { row ->
+            val id = row.platform() ?: return@mapNotNull null
+            if (Binding.from(row["state"]) == Binding.NONE) return@mapNotNull null
+            FetchResult.parse(row.text("outcome"))?.let { id to it }
+        }.toMap(),
         bindings = accounts.mapNotNull { row -> row.platform()?.let { it to Binding.from(row["state"]) } }.toMap(),
         boundAt = accounts.mapNotNull { row ->
             val time = row.long("boundAt") ?: return@mapNotNull null
@@ -185,8 +219,14 @@ internal fun ExpressUiState.withParcly(data: ParcelState): ExpressUiState {
         picked = groups(ExpressStatus.PICKED, ExpressStatus.TIMEOUT),
         error = when {
             data.startupError -> "快递服务未启动，请重试"
-            data.bindings.containsValue(Binding.RELOGIN) -> "登录已失效，请到「快递 → 我的」重新登录"
-            data.issue || data.bindings.containsValue(Binding.FAILED) -> "同步暂未完成，已保留上次的包裹"
+            data.bindings.containsValue(Binding.RELOGIN) -> {
+                val names = data.bindings.filterValues { it == Binding.RELOGIN }.keys.joinToString("、") { it.label }
+                "${names}需重登，已保留原有包裹。请到「快递 → 我的」重新登录"
+            }
+            data.issue || data.bindings.containsValue(Binding.FAILED) -> data.outcomes.entries
+                .firstOrNull { it.value != FetchResult.OK && it.value != FetchResult.RECENT }
+                ?.let { "${it.key.label}：${it.value.summary}" }
+                ?: "部分订单或物流未能更新，已保留可用记录"
             else -> null
         },
     )

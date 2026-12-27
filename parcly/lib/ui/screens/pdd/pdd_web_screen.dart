@@ -390,6 +390,8 @@ class _PddWebScreenState extends ConsumerState<PddWebScreen>
 
   /// 智能嗅探当前打开的物流页面，立即提取并回传最新包裹与取件码
   Future<void> _sniffCurrentPageLogistics() async {
+    final bound = PlatformAuthStore().getBoundTime('pdd');
+    if (bound == null) return;
     try {
       final docText = await _controller.runJavaScriptReturningResult('''
 (function(){
@@ -498,6 +500,7 @@ class _PddWebScreenState extends ConsumerState<PddWebScreen>
         );
 
         if (!mounted) return;
+        if (bound != PlatformAuthStore().getBoundTime('pdd')) return;
         ref.read(packageListProvider.notifier).addPackage(pkg);
         debugPrint('[PddWeb] Sniffed package from active page: id=${packageIdForLog(id)} '
             'courier=${detail.courier.displayName} '
@@ -586,7 +589,12 @@ class _PddWebScreenState extends ConsumerState<PddWebScreen>
           return;
         }
 
-        await store.saveCookies('pdd', merged);
+        if (alreadyOk && isSameLoginSession(platform: 'pdd',
+            baselineCookies: store.getCookies('pdd'), collectedCookies: merged)) {
+          await store.refreshCookiesInPlace('pdd', merged);
+        } else {
+          await store.saveCookies('pdd', merged);
+        }
         if (canCommitNew) {
           await store.setExpired('pdd', false);
           _loginCommitted = true;

@@ -1,5 +1,5 @@
 /// 包裹状态系统 - 纯Dart，不依赖Flutter
-/// 
+///
 /// 职责：
 /// 1. 定义包裹生命周期状态
 /// 2. 提供状态转换规则
@@ -10,16 +10,16 @@ library;
 enum PackageStatus {
   /// 运送中 - 包裹在物流途中
   transit,
-  
+
   /// 派送中 - 快递员正在派送
   delivering,
-  
+
   /// 已到达 - 包裹到达取件点，等待取件
   arrived,
-  
+
   /// 已取件 - 用户已取走包裹
   pickedUp,
-  
+
   /// 已归档 - 已取件的包裹自动归档
   archived,
 
@@ -39,7 +39,7 @@ extension PackageStatusSemantics on PackageStatus {
       this == PackageStatus.transit ||
       this == PackageStatus.delivering ||
       this == PackageStatus.arrived;
-  
+
   /// 是否为已完成状态（不需要用户关注）
   bool get isCompleted => this == PackageStatus.pickedUp ||
       this == PackageStatus.archived ||
@@ -53,10 +53,10 @@ extension PackageStatusSemantics on PackageStatus {
 
   /// 是否为已拒收（终结态，无需再取件）
   bool get isRejected => this == PackageStatus.rejected;
-  
+
   /// 是否为活跃状态（未归档）
   bool get isActive => this != PackageStatus.archived;
-  
+
   /// 紧急程度评分 - 用于排序和决策
   /// 越高越紧急
   int get urgencyScore {
@@ -77,7 +77,7 @@ extension PackageStatusSemantics on PackageStatus {
         return 0;
     }
   }
-  
+
   /// 状态标签 - 用于显示
   String get label {
     switch (this) {
@@ -97,7 +97,7 @@ extension PackageStatusSemantics on PackageStatus {
         return '已拒收';
     }
   }
-  
+
   /// 下一个可能的状态
   List<PackageStatus> get possibleNextStates {
     switch (this) {
@@ -116,7 +116,7 @@ extension PackageStatusSemantics on PackageStatus {
         return [];
     }
   }
-  
+
   /// 是否可以转换到目标状态
   bool canTransitionTo(PackageStatus target) {
     return possibleNextStates.contains(target);
@@ -129,13 +129,13 @@ class StatusTransition {
   final PackageStatus to;
   final DateTime timestamp;
   final String? reason;
-  
+
   const StatusTransition({
     required this.from,
     required this.to,
     required this.timestamp,
     this.reason,
   });
-  
+
   bool get isValid => from.canTransitionTo(to);
 }

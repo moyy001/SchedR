@@ -1,9 +1,20 @@
 package com.schedule.rachelding.ui.agenda
 
+import com.schedule.rachelding.ui.theme.cds.LifeIconAction
+
+import com.schedule.rachelding.ui.common.lifeTouch
+
+import com.schedule.rachelding.ui.theme.LifeHeading
+import com.schedule.rachelding.ui.theme.LifeTile
+import com.schedule.rachelding.ui.theme.LifeBadge
+import com.schedule.rachelding.ui.theme.LifeLook
+import com.schedule.rachelding.ui.theme.TintSuccess
+import androidx.compose.foundation.layout.heightIn
+import com.schedule.rachelding.ui.theme.cds.CdsButton
+import com.schedule.rachelding.ui.theme.cds.CdsButtonSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +36,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +48,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
@@ -63,18 +72,15 @@ import com.schedule.rachelding.ui.navigation.LocalPageActive
 import com.schedule.rachelding.ui.theme.BrandGreen
 import com.schedule.rachelding.ui.theme.CardWhite
 import com.schedule.rachelding.ui.theme.CoursePalette
-import com.schedule.rachelding.ui.theme.FillSubtle
 import com.schedule.rachelding.ui.theme.InkDark
 import com.schedule.rachelding.ui.theme.InkGray
 import com.schedule.rachelding.ui.theme.InkMid
 import com.schedule.rachelding.ui.theme.appBackground
 import com.schedule.rachelding.ui.theme.cds.CdsBrand
 import com.schedule.rachelding.ui.theme.cds.CdsIcons
-import com.schedule.rachelding.ui.theme.cds.CdsLayout
 import com.schedule.rachelding.ui.theme.cds.CdsRadius
 import com.schedule.rachelding.ui.theme.cds.CdsSpace
 import com.schedule.rachelding.ui.theme.cds.CdsType
-import com.schedule.rachelding.ui.theme.cds.cdsTopHighlight
 import com.schedule.rachelding.ui.theme.paletteFor
 import com.schedule.rachelding.ui.theme.paletteMapForCourses
 import java.time.LocalDate
@@ -257,8 +263,8 @@ fun AgendaScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(CdsSpace.sm),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 132.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (preview != null) {
                 item(key = "weekPreview") {
@@ -298,7 +304,9 @@ fun AgendaScreen(
                 item(key = "completed") { FinishedDayRow(showHistory) { showHistory = !showHistory } }
             }
             if (dayCourses.isEmpty()) {
-                if (life == null) item { EmptyDayCard(inTerm = inTerm) }
+            if (life == null) item {
+                EmptyDayCard(inTerm = inTerm, onPlan = { viewModel.openCalendar(today) })
+            }
             } else if (!foldHistory || showHistory) {
                 items(rows) { row ->
                     when (row) {
@@ -325,7 +333,7 @@ private fun WeeklyPreviewCard(plan: DayPlan, onDetails: () -> Unit, onDismiss: (
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(CdsRadius.xxl))
             .background(CdsBrand.soft)
-            .clickable(onClick = onDetails)
+            .lifeTouch().clickable(onClick = onDetails)
             .padding(start = CdsSpace.lg, end = CdsSpace.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -337,7 +345,7 @@ private fun WeeklyPreviewCard(plan: DayPlan, onDetails: () -> Unit, onDismiss: (
             Spacer(Modifier.height(CdsSpace.xs))
             Text(plan.previewText(), fontSize = CdsType.bodySm, color = InkMid)
         }
-        IconButton(onClick = onDismiss) {
+        LifeIconAction(onClick = onDismiss) {
             Icon(CdsIcons.Close, contentDescription = "关闭下周作息", tint = InkMid)
         }
     }
@@ -365,67 +373,26 @@ private fun AgendaHeader(
     val dateText = today.format(DateTimeFormatter.ofPattern("M月d日"))
     val dayName = DAY_NAMES.getOrElse(today.dayOfWeek.value - 1) { "" }
 
-    Column(
-        modifier
-            .fillMaxWidth()
-            .padding(top = CdsSpace.md, bottom = CdsSpace.sm),
-    ) {
-        // ── 品牌行 ────────────────────────────────────────────────
-        // 原来这里是「首页」两个大字，和底栏那个 label 完全重复。
-        // 换成 SchedR + 作者，行数不变，信息不重复。
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "SchedR",
-                fontSize = CdsType.display,
-                fontWeight = FontWeight.Bold,
-                color = InkDark,
-                letterSpacing = (-0.3).sp,
-            )
-            Spacer(Modifier.width(CdsSpace.sm))
-            Text(
-                "by RachelDing",
-                fontSize = CdsType.caption,
-                color = InkGray,
-                modifier = Modifier.padding(top = CdsSpace.sm),
-            )
-            Spacer(Modifier.weight(1f))
-            if (inTerm) {
-                Text(
-                    "第 $week 周",
-                    fontSize = CdsType.caption,
-                    color = CdsBrand.onSoft,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(CdsRadius.lg))
-                        .background(CdsBrand.soft)
-                        .clickable(onClickLabel = "查看学校作息", onClick = onWeekClick)
-                        .padding(horizontal = CdsSpace.sm, vertical = CdsSpace.xs),
-                )
+    val summary = buildString {
+        append("$dateText $dayName")
+        if (total > 0) append(" · $total 节课")
+        if (hasStudy) append(if (total > 0) " + 晚自习" else " · 晚自习")
+    }
+    Column(modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)) {
+        LifeHeading("SchedR-Pro") {
+            Box(Modifier.clip(CircleShape).lifeTouch().clickable(onClickLabel = "查看学校作息", onClick = onWeekClick)
+                .heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
+                LifeBadge(if (inTerm) "第 $week 周" else "查看作息")
             }
         }
-
-        Spacer(Modifier.height(CdsSpace.hairline))
-
-        // ── 日期行：左侧日期与节数，右侧今天的时间跨度 ──────────────
+        Spacer(Modifier.height(5.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                buildString {
-                    append("$dateText $dayName")
-                    if (total > 0) append(" · $total 节课")
-                    if (hasStudy) append(if (total > 0) " + 晚自习" else " · 晚自习")
-                },
-                fontSize = CdsType.body,
-                color = InkMid,
-                modifier = Modifier.weight(1f),
-            )
+            Text(summary, fontSize = 15.sp, lineHeight = 21.sp, color = InkGray,
+                modifier = Modifier.weight(1f))
             if (timeRange != null) {
-                Text(
-                    timeRange,
-                    style = androidx.compose.ui.text.TextStyle(
-                        fontFeatureSettings = "tnum",
-                        fontSize = CdsType.caption,
-                        color = InkGray,
-                    ),
-                )
+                Spacer(Modifier.width(6.dp))
+                Text(timeRange, style = androidx.compose.ui.text.TextStyle(
+                    fontFeatureSettings = "tnum", fontSize = 12.sp, color = InkGray))
             }
         }
 
@@ -476,7 +443,7 @@ private fun AgendaHeader(
                         .width(56.dp)
                         .height(3.dp)
                         .clip(RoundedCornerShape(CdsRadius.xs))
-                        .background(FillSubtle),
+                    .background(LifeLook.segmentTrack),
                 ) {
                     Box(
                         Modifier
@@ -517,63 +484,18 @@ private fun NowCard(
     val status = remember(now, focus, isOngoing, pts) {
         nowStatus(focus, pts, now, isOngoing)
     }
-
-    // CDS：强调卡片用 md 阴影（近场 2px + 远场 16px），
-    // 渐变底本身有体积感，但缺边界，阴影补上「悬浮」的暗示
-    val nowShape = RoundedCornerShape(com.schedule.rachelding.ui.theme.cds.CdsRadius.composer)
     Column(
-        Modifier
-            .fillMaxWidth()
-            .then(com.schedule.rachelding.ui.theme.cds.CdsShadow.md(nowShape))
-            .clip(nowShape)
-            .background(
-                // ★ 深色下不能再用 title→body 那条亮色渐变。
-                //   palette.title 在深色方案里是 L≈0.75 的亮色，一小块当文字没问题，
-                //   铺成整张卡就是一块发光的大色块 —— 在 #0B0B0B 画布上非常晃眼。
-                //   深色改用 container（L≈0.22）打底、往 title 方向只提 22%，
-                //   保住课程色相，又不会在暗背景上「亮起来」。白字对比也够。
-                Brush.linearGradient(
-                    if (com.schedule.rachelding.ui.theme.IsDark) {
-                        listOf(
-                            palette.container,
-                            androidx.compose.ui.graphics.lerp(
-                                palette.container, palette.title, 0.22f,
-                            ),
-                        )
-                    } else {
-                        listOf(palette.title, palette.body)
-                    },
-                )
-            )
-            .padding(horizontal = CdsLayout.cardPaddingLg, vertical = CdsLayout.cardPadding),
+        Modifier.fillMaxWidth().clip(LifeLook.panel)
+            .background(CardWhite).padding(18.dp),
     ) {
         // ── 第一行：状态圆点 + 状态文案｜右侧剩余时间
         // 两端对齐，中间 weight 撑开，不会挤在一起。
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = if (isOngoing) 1f else 0.55f))
-            )
-            Spacer(Modifier.width(CdsSpace.sm))
-            Text(
-                status.headline,
-                fontSize = CdsType.bodySm,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = 0.95f),
-                maxLines = 1,
-            )
-            Spacer(Modifier.weight(1f))
-            // 剩余时间可能较长（「还有 1 小时 25 分本节下课」），
-            // 允许缩小字号保证不被截断。
-            Text(
-                status.remainText,
-                fontSize = CdsType.bodySm,
-                color = Color.White.copy(alpha = 0.92f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            LifeTile(CdsIcons.Schedule, if (isOngoing) LifeLook.green else LifeLook.blue, size = 32.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(status.headline, fontSize = CdsType.body, fontWeight = FontWeight.SemiBold,
+                color = InkMid, modifier = Modifier.weight(1f))
+            LifeBadge(status.remainText, background = CdsBrand.soft, color = CdsBrand.onSoft)
         }
 
         Spacer(Modifier.height(CdsSpace.sm))
@@ -584,7 +506,7 @@ private fun NowCard(
             fontSize = CdsType.display,
             lineHeight = 26.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.White,
+            color = InkDark,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -595,7 +517,7 @@ private fun NowCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 CdsIcons.AccessTime, null,
-                tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(14.dp),
+                tint = CdsBrand.onSoft, modifier = Modifier.size(14.dp),
             )
             Spacer(Modifier.width(CdsSpace.xs))
             Text(
@@ -604,7 +526,7 @@ private fun NowCard(
                     focus.startText != "待定" -> "${focus.startText} 开始 · ${focus.course.slotLabel()}"
                     else -> focus.course.slotLabel()
                 },
-                fontSize = CdsType.bodySm, color = Color.White.copy(alpha = 0.92f),
+                fontSize = CdsType.bodySm, color = InkMid,
                 maxLines = 1,
             )
             if (status.periodLabel != null) {
@@ -612,7 +534,7 @@ private fun NowCard(
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(CdsRadius.md))
-                        .background(Color.White.copy(alpha = 0.20f))
+                        .background(CdsBrand.soft)
                         .padding(horizontal = CdsSpace.xs, vertical = CdsSpace.hairline),
                 ) {
                     Text(
@@ -620,7 +542,7 @@ private fun NowCard(
                         fontSize = CdsType.caption,
                         lineHeight = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White.copy(alpha = 0.96f),
+                        color = InkMid,
                         maxLines = 1,
                     )
                 }
@@ -633,14 +555,14 @@ private fun NowCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     CdsIcons.LocationOn, null,
-                    tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(14.dp),
+                    tint = InkGray, modifier = Modifier.size(14.dp),
                 )
                 Spacer(Modifier.width(CdsSpace.xs))
                 Text(
                     focus.course.place,
                     fontSize = CdsType.bodySm,
                     lineHeight = 16.sp,
-                    color = Color.White.copy(alpha = 0.92f),
+                    color = InkMid,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -665,14 +587,14 @@ private fun NowCard(
                         .weight(1f)
                         .height(8.dp)
                         .clip(RoundedCornerShape(CdsRadius.sm))
-                        .background(Color.White.copy(alpha = 0.28f))
+                        .background(palette.container)
                 ) {
                     Box(
                         Modifier
                             .fillMaxWidth(animated.coerceIn(0f, 1f))
                             .height(8.dp)
                             .clip(RoundedCornerShape(CdsRadius.sm))
-                            .background(Color.White)
+                            .background(palette.dot)
                     )
                 }
                 Spacer(Modifier.width(CdsSpace.sm))
@@ -680,7 +602,7 @@ private fun NowCard(
                     "${(animated.coerceIn(0f, 1f) * 100).toInt()}%",
                     fontSize = CdsType.caption,
                     fontWeight = FontWeight.Medium,
-                    color = Color.White.copy(alpha = 0.92f),
+                    color = InkMid,
                 )
             }
         }
@@ -733,25 +655,22 @@ private fun CourseRow(
         Column(
             Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(CdsRadius.xxl))
-                .background(
-                    if (isOngoing) palette.container
-                    else CardWhite.copy(alpha = if (dim) 0.55f else 1f)
-                )
-                .padding(CdsSpace.md),
+                .clip(LifeLook.panel)
+                .background(CardWhite)
+                .padding(horizontal = 16.dp, vertical = 13.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     row.course.name,
                     fontSize = CdsType.title,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (dim) InkMid else palette.title,
+                    color = if (dim) InkMid else InkDark,
                     modifier = Modifier.weight(1f),
                 )
                 if (isOngoing) {
-                    Text("进行中", fontSize = CdsType.caption, fontWeight = FontWeight.Bold, color = palette.title)
+                    LifeBadge("进行中", background = TintSuccess, color = LifeLook.positive)
                 } else if (isNext) {
-                    Text("下一节", fontSize = CdsType.caption, fontWeight = FontWeight.Bold, color = palette.title)
+                    LifeBadge("下一节", background = CdsBrand.soft, color = CdsBrand.onSoft)
                 } else if (row.state == SlotState.UNTIMED) {
                     Text(row.course.slotLabel(), fontSize = CdsType.caption, color = InkGray)
                 }
@@ -853,25 +772,20 @@ private fun NowDivider() {
 }
 
 @Composable
-private fun EmptyDayCard(inTerm: Boolean) {
+private fun EmptyDayCard(inTerm: Boolean, onPlan: () -> Unit) {
     Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(CdsRadius.composer))
-            .background(CardWhite).cdsTopHighlight()
-            .border(0.5.dp, com.schedule.rachelding.ui.theme.cds.CdsBorder.hairline, RoundedCornerShape(CdsRadius.composer))
-            .padding(CdsSpace.xl),
+        Modifier.fillMaxWidth().clip(LifeLook.panel).background(CardWhite).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            if (inTerm) "今天没有课" else "假期中，暂无课程安排",
-            fontSize = CdsType.title, fontWeight = FontWeight.SemiBold, color = InkDark,
-        )
-        Spacer(Modifier.height(CdsSpace.xs))
-        Text(
-            if (inTerm) "好好休息，或者提前看看明天的安排" else "开学后这里会显示每天的课程时间轴",
-            fontSize = CdsType.bodySm, color = InkMid,
-        )
+        LifeTile(CdsIcons.CalendarMonth, LifeLook.blue, size = 48.dp)
+        Spacer(Modifier.height(18.dp))
+        Text(if (inTerm) "今天没有课" else "假期中，暂无课程安排",
+            fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = InkDark)
+        Spacer(Modifier.height(8.dp))
+        Text(if (inTerm) "好好休息，或者提前看看明天的安排" else "开学后这里会显示每天的课程时间轴",
+            fontSize = CdsType.bodySm, color = InkGray)
+        Spacer(Modifier.height(20.dp))
+        CdsButton("查看学校作息", onPlan, Modifier.fillMaxWidth(), size = CdsButtonSize.LG)
     }
 }
 

@@ -1,11 +1,13 @@
 package com.schedule.rachelding.ui.profile
 
-import androidx.compose.foundation.background
+import com.schedule.rachelding.ui.theme.cds.LifeIconAction
+
+import com.schedule.rachelding.ui.theme.cds.LifeTextButton
+
+import com.schedule.rachelding.ui.common.lifeTouch
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -13,14 +15,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -95,7 +94,7 @@ internal fun SchoolTimeSettings(s: AppSettings, model: MainViewModel, fromCalend
     edit?.let { rule ->
         val label = when {
             rule == BellRule.WAKE -> "每天"
-            rule == BellRule.DRILL -> "周一至周五"
+            rule == BellRule.DRILL -> "周一至周五（2026 秋第 17 周为周二至周五）"
             rule in am.rows -> if (running) runLabel else normalLabel
             else -> pm.label
         }
@@ -125,19 +124,10 @@ internal fun SchoolTimeSettings(s: AppSettings, model: MainViewModel, fromCalend
 
 @Composable
 private fun TimeTabs(first: String, second: String, selected: Boolean, select: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(CdsSpace.sm).selectableGroup()
-        .clip(RoundedCornerShape(CdsRadius.lg)).background(BrandGreen.copy(alpha = .08f))) {
-        listOf(first, second).forEachIndexed { index, label ->
-            val active = selected == (index == 1)
-            Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(CdsRadius.lg))
-                .background(if (active) BrandGreen else Color.Transparent)
-                .selectable(active, role = Role.Tab, onClick = { select(index == 1) })
-                .padding(vertical = CdsSpace.sm), contentAlignment = Alignment.Center) {
-                Text(label, color = if (active) Color.White else InkDark,
-                    fontSize = CdsType.bodySm, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium)
-            }
-        }
-    }
+    com.schedule.rachelding.ui.theme.cds.CdsSegmented(
+        listOf(first, second), if (selected) 1 else 0, { select(it == 1) },
+        Modifier.padding(CdsSpace.sm),
+    )
 }
 
 @Composable
@@ -149,7 +139,7 @@ internal fun TimeSetting(rule: BellRule, config: CampusConfig, onEdit: (BellRule
         v.size == 1 -> clockText(v.first())
         else -> "${clockText(v[0])} 查滞留 · ${clockText(v[1])} 查迟到"
     }
-    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "修改时间") { onEdit(rule) }
+    Row(Modifier.fillMaxWidth().lifeTouch().clickable(onClickLabel = "修改时间") { onEdit(rule) }
         .heightIn(min = 60.dp).padding(horizontal = CdsSpace.lg, vertical = CdsSpace.sm),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(CdsSpace.sm)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CdsSpace.xs)) {
@@ -195,9 +185,9 @@ internal fun EditTimesDialog(
                 Text("$label · 24 小时制，可直接输入 4 位数字", color = InkGray)
                 if (rule.pair) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(enabled = values.size == inputs.size && values.all { it >= 5 },
+                        LifeTextButton(enabled = values.size == inputs.size && values.all { it >= 5 },
                             onClick = { shift(-5) }) { Text("整组提前 5 分") }
-                        TextButton(enabled = values.size == inputs.size && values.all { it < 1435 },
+                        LifeTextButton(enabled = values.size == inputs.size && values.all { it < 1435 },
                             onClick = { shift(5) }) { Text("整组推迟 5 分") }
                     }
                 }
@@ -212,7 +202,7 @@ internal fun EditTimesDialog(
                     rule.pair -> Text("两节课之间休息 ${values[2] - values[1]} 分钟", color = InkGray)
                     rule.fields.size == 3 -> Text("查滞留前离宿，查迟到时到场。检查时间不会随上课时间移动。", color = InkGray)
                 }
-                TextButton(onClick = { inputs = fields(rule.defaults) }) {
+                LifeTextButton(onClick = { inputs = fields(rule.defaults) }) {
                     Text(if (rule.optional) "清空时间，改为待定" else "填回这组默认时间")
                 }
             }
@@ -235,7 +225,7 @@ private fun TimeField(label: String, value: String, last: Boolean, change: (Stri
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f), fontSize = CdsType.body, color = InkDark)
-        IconButton(enabled = minutes != null && minutes > 0, onClick = {
+        LifeIconAction(enabled = minutes != null && minutes > 0, onClick = {
             if (minutes != null) change(clockText(minutes - 1))
         }, modifier = Modifier.semantics { contentDescription = "${label}提前一分钟" }) { Text("−", fontSize = CdsType.titleLg) }
         OutlinedTextField(
@@ -256,7 +246,7 @@ private fun TimeField(label: String, value: String, last: Boolean, change: (Stri
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() },
                 onNext = { focus.moveFocus(FocusDirection.Down) }),
         )
-        IconButton(enabled = minutes != null && minutes < 1439, onClick = {
+        LifeIconAction(enabled = minutes != null && minutes < 1439, onClick = {
             if (minutes != null) change(clockText(minutes + 1))
         }, modifier = Modifier.semantics { contentDescription = "${label}推迟一分钟" }) { Text("＋", fontSize = CdsType.titleLg) }
     }
@@ -276,19 +266,19 @@ internal fun PeriodPresetDialog(
             // CdsDialog owns the bounded vertical scroll area.
             Column {
                 Row(
-                    Modifier.fillMaxWidth().clickable { onPick(null) }.padding(vertical = CdsSpace.sm),
+                    Modifier.fillMaxWidth().lifeTouch().clickable { onPick(null) }.padding(vertical = CdsSpace.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RadioButton(selected = current == null, onClick = { onPick(null) })
                     Column(Modifier.weight(1f)) {
-                        Text("校园通用作息", fontSize = CdsType.title, color = InkDark)
+                        Text("校园六节作息", fontSize = CdsType.title, color = InkDark)
                         Text(if (settings.semester.extraPair) "默认 · 6 节连堂 + 选排 7–8 节 · 可编辑" else "默认 · 6 节连堂 · 单双周、冬夏季可编辑", fontSize = CdsType.bodySm, color = InkMid)
                     }
                 }
                 PeriodPreset.entries.forEach { preset ->
                     val times = preset.times()
                     Row(
-                        Modifier.fillMaxWidth().clickable { onPick(preset) }.padding(vertical = CdsSpace.sm),
+                        Modifier.fillMaxWidth().lifeTouch().clickable { onPick(preset) }.padding(vertical = CdsSpace.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = preset == current, onClick = { onPick(preset) })

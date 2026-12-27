@@ -41,6 +41,13 @@ class SyncOptimizer {
       return false;
     }
 
+    // A list preview is not a successful detail fetch. Retry it even if recent.
+    if (localPackage.parsedTimeline.isEmpty &&
+        (localPackage.status == PackageStatus.transit ||
+         localPackage.status == PackageStatus.delivering ||
+         localPackage.status == PackageStatus.pendingShipment)) {
+      return false;
+    }
     // 在途状态，检查最近一次详情拉取时间（旧数据回退到加入时间）
     final now = DateTime.now();
     final lastUpdate = localPackage.lastFetchedAt ?? localPackage.addedAt;

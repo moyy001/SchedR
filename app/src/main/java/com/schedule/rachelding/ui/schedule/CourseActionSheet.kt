@@ -1,5 +1,9 @@
 package com.schedule.rachelding.ui.schedule
 
+import com.schedule.rachelding.ui.theme.cds.LifeTextButton
+
+import com.schedule.rachelding.ui.common.lifeTouch
+
 import androidx.compose.foundation.background
 import com.schedule.rachelding.ui.theme.cds.CdsIcons
 import com.schedule.rachelding.ui.theme.cds.CdsPalette
@@ -24,7 +28,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -191,7 +194,7 @@ fun CourseActionSheet(
             }
 
             Spacer(Modifier.height(CdsSpace.sm))
-            TextButton(
+            LifeTextButton(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth().padding(bottom = CdsSpace.sm),
             ) {
@@ -241,7 +244,7 @@ private fun ActionRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(CdsRadius.xl))
             .background(bg)
-            .clickable(onClick = onClick)
+            .lifeTouch().clickable(onClick = onClick)
             .padding(horizontal = CdsSpace.md, vertical = CdsSpace.md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(CdsSpace.sm),

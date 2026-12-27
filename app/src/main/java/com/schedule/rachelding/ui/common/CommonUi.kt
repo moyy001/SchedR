@@ -1,11 +1,13 @@
 package com.schedule.rachelding.ui.common
 
+import com.schedule.rachelding.ui.theme.cds.LifeTextButton
+
+
 import androidx.compose.foundation.background
 import com.schedule.rachelding.ui.theme.cds.cdsTopHighlight
 import com.schedule.rachelding.ui.theme.cds.CdsRadius
 import com.schedule.rachelding.ui.theme.cds.CdsType
 import com.schedule.rachelding.ui.theme.cds.CdsSpace
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -14,14 +16,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.schedule.rachelding.ui.theme.CardWhite
 import com.schedule.rachelding.ui.theme.InkDark
 import com.schedule.rachelding.ui.theme.InkMid
@@ -47,14 +47,8 @@ internal fun LifeCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .then(com.schedule.rachelding.ui.theme.cds.CdsShadow.sm(shape))
             .clip(shape)
             .background(CardWhite).cdsTopHighlight()
-            .border(
-                0.5.dp,
-                com.schedule.rachelding.ui.theme.cds.CdsBorder.hairline,
-                shape,
-            )
             .padding(20.dp),
         content = content,
     )
@@ -88,7 +82,7 @@ internal fun ServiceMessage(
             fontSize = CdsType.body,
             modifier = Modifier.weight(1f),
         )
-        if (retry) TextButton(onClick = onRetry, enabled = !busy) { Text("重试", fontSize = CdsType.bodySm) }
+        if (retry) LifeTextButton(onClick = onRetry, enabled = !busy) { Text("重试", fontSize = CdsType.bodySm) }
     }
 }
 

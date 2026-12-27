@@ -52,9 +52,14 @@ private fun lightScheme() = lightColorScheme(
     onBackground = InkDark,
     surface = CardWhite,
     onSurface = InkDark,
-    surfaceVariant = Color(0xFFE6ECFA),  // ux:ignore
+    surfaceVariant = FillSubtle,
+    surfaceContainerLowest = SageBg,
+    surfaceContainerLow = CardWhite,
+    surfaceContainer = CardWhite,
+    surfaceContainerHigh = CardWhite,
+    surfaceContainerHighest = FillRaised,
     onSurfaceVariant = InkMid,
-    outlineVariant = Color(0xFFD8E0F2),  // ux:ignore
+    outlineVariant = Hairline,
     error = Color(0xFFD64541),  // ux:ignore
 )
 
@@ -68,18 +73,23 @@ private fun darkScheme() = darkColorScheme(
     onBackground = InkDark,
     surface = CardWhite,
     onSurface = InkDark,
-    surfaceVariant = Color(0xFF23262E),  // ux:ignore
+    surfaceVariant = FillSubtle,
+    surfaceContainerLowest = SageBg,
+    surfaceContainerLow = CardWhite,
+    surfaceContainer = CardWhite,
+    surfaceContainerHigh = CardWhite,
+    surfaceContainerHighest = FillRaised,
     onSurfaceVariant = InkMid,
-    outlineVariant = Color(0xFF2A2D36),  // ux:ignore
+    outlineVariant = Hairline,
     error = Color(0xFFFF6B61),  // ux:ignore
 )
 
 private val AppTypography = Typography(
     titleLarge = TextStyle(fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp),
     titleMedium = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp),
-    titleSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 20.sp),
-    bodyMedium = TextStyle(fontSize = 13.sp, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp),
+    titleSmall = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
     labelMedium = TextStyle(fontSize = 12.sp),
     labelSmall = TextStyle(fontSize = 11.sp),
 )
@@ -88,8 +98,8 @@ private val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 /** 外观模式：跟随系统 / 固定浅色 / 固定深色。 */
@@ -105,6 +115,7 @@ enum class ThemeMode(val stored: String, val label: String) {
 
 /** 当前外观偏好，由设置页写入，TimetableTheme 读取。 */
 object ThemePreference {
+    var glassEnabled by mutableStateOf(true)
     var mode by mutableStateOf(ThemeMode.System)
 }
 
@@ -208,14 +219,14 @@ fun TimetableTheme(content: @Composable () -> Unit) {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(if (dark) Color(0xFF0B0B0B) else Color(0xFFEDEDF1)),
+                .background(SageBg),
         ) {
             Box(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = fade.value },
             ) {
-                content()
+                com.schedule.rachelding.ui.common.LifeFeedback(content)
             }
         }
     }

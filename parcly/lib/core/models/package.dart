@@ -1,5 +1,5 @@
 /// 包裹核心模型 - 纯Dart，不依赖Flutter
-/// 
+///
 /// 职责：
 /// 1. 定义包裹数据结构
 /// 2. 提供不可变的数据操作
@@ -102,7 +102,7 @@ extension UrgencyLevelX on UrgencyLevel {
         return '紧急';
     }
   }
-  
+
   /// 紧急程度评分
   int get score {
     switch (this) {
@@ -320,11 +320,11 @@ class Package {
       timestamp: DateTime.now(),
       reason: reason,
     );
-    
+
     if (!transition.isValid) {
       throw StateError('Invalid status transition: ${status.label} → ${newStatus.label}');
     }
-    
+
     // 不自动写 pickedUpAt：它只表示「用户手动点过已取」，平台侧签收不算。
     // 自动写入会让假签收被当成用户已取，永久锁死后续自愈（见 package_identity）。
     return copyWith(

@@ -379,7 +379,7 @@ private fun AgendaHeader(
         if (hasStudy) append(if (total > 0) " + 晚自习" else " · 晚自习")
     }
     Column(modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)) {
-        LifeHeading("SchedR-Pro") {
+        LifeHeading("SchedR") {
             Box(Modifier.clip(CircleShape).lifeTouch().clickable(onClickLabel = "查看学校作息", onClick = onWeekClick)
                 .heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
                 LifeBadge(if (inTerm) "第 $week 周" else "查看作息")

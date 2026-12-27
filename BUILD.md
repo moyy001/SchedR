@@ -1,4 +1,4 @@
-# 从源码构建 SchedR-Pro
+# 从源码构建 SchedR
 
 [返回首页](README.md) · [发行流程](docs/RELEASING.md) · [隐私](PRIVACY.md) · [内嵌模块](parcly/UPSTREAM.md)
 

@@ -201,7 +201,7 @@ internal fun DeviceScanDialog(onClose: () -> Unit) {
                     runCatching {
                         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                             Uri.fromParts("package", context.packageName, null)))
-                    }.onFailure { error = "请在系统设置中允许 SchedR-Pro 使用相机。" }
+                    }.onFailure { error = "请在系统设置中允许 SchedR 使用相机。" }
                 }, variant = primary)
                 cameraPaused -> CdsDialogButton("继续扫码", reset, variant = primary)
                 cameraFailed -> CdsDialogButton("重试", reset, variant = primary)

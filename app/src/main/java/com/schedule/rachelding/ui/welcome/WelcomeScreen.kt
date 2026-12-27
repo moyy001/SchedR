@@ -52,7 +52,7 @@ import com.schedule.rachelding.ui.profile.*
 import com.schedule.rachelding.ui.theme.*
 
 private enum class WelcomeStep(val label: String, val title: String, val subtitle: String) {
-    INTRO("欢迎", "欢迎使用 SchedR-Pro", "课程、日程与提醒，一站搞定"),
+    INTRO("欢迎", "欢迎使用 SchedR", "课程、日程与提醒，一站搞定"),
     TERM("学期", "设置学期与作息", "选好作息，校准本周。课程可随时修改，不需要学校账户。"),
     SERVICES("服务", "连接校园服务", "快递账户按需登录，也可以稍后再设置。"),
     PREFERENCES("偏好", "按你的习惯看课表", "调整常用设置，之后也能在“我的”里修改。"),
@@ -357,7 +357,7 @@ private fun WelcomeBody(step: WelcomeStep, title: String, subtitle: String,
 private fun WelcomeIntro() {
     IntroReveal(0, scale = true) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            AppLogo(Modifier.size(88.dp), "SchedR-Pro 图标")
+            AppLogo(Modifier.size(88.dp), "SchedR 图标")
         }
     }
     IntroReveal(70) {

@@ -212,7 +212,7 @@ androidComponents {
             val impl = output as? com.android.build.api.variant.impl.VariantOutputImpl
             val version = baseVersion ?: output.versionName.get() ?: "0"
             impl?.outputFileName?.set(
-                "SchedR-Pro-v$version-${variant.buildType}.apk"
+                "SchedR-v$version-${variant.buildType}.apk"
             )
         }
     }

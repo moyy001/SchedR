@@ -48,7 +48,7 @@ internal fun AboutPage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(CdsSpace.sm),
     ) {
-        AppLogo(Modifier.size(72.dp), "SchedR-Pro 图标")
+        AppLogo(Modifier.size(72.dp), "SchedR 图标")
         Text(androidx.compose.ui.res.stringResource(R.string.app_name), fontSize = CdsType.display, fontWeight = FontWeight.Bold, color = InkDark)
         Text("版本 ${BuildConfig.VERSION_NAME}", color = InkGray, fontSize = CdsType.body)
         // 作者署名：放在版本号下面，弱化颜色，

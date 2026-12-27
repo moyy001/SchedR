@@ -1,1 +1,1 @@
-"""Local build and publication helpers for SchedR-Pro."""
+"""Local build and publication helpers for SchedR."""

@@ -1,4 +1,4 @@
-"""Compile the pinned Parcly module for the SchedR-Pro host; no standalone APK or Flutter launcher."""
+"""Compile the pinned Parcly module for the SchedR host; no standalone APK or Flutter launcher."""
 from __future__ import annotations
 
 import argparse

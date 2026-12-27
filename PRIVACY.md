@@ -1,4 +1,4 @@
-# 数据与权限 · SchedR-Pro
+# 数据与权限 · SchedR
 
 [使用指南](docs/GUIDE.md) · [安装与迁移](INSTALL.md) · [来源与许可](README.md#来源与许可)
 

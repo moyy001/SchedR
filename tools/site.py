@@ -17,10 +17,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "site"
-REPO = "moyy001/SchedR-Pro"
+REPO = "moyy001/SchedR"
 URL = "https://github.com/" + REPO
 API = "https://api.github.com/repos/" + REPO
-PUBLIC = "https://moyy001.github.io/SchedR-Pro/"
+PUBLIC = "https://moyy001.github.io/SchedR/"
 TAG = re.compile(r"v\d+\.\d+\.\d+")
 SHA = re.compile(r"sha256:[0-9a-f]{64}")
 NAME = re.compile(r"(?:SchedR[\w.-]+\.(?:apk|zip)|SHA256SUMS\.txt|INSTALL\.md)")
@@ -28,7 +28,7 @@ ALLOWED = {".html", ".js", ".css", ".webp", ".png", ".ico", ".svg", ".txt", ".xm
 
 
 def fetch(path: str):
-    headers = {"User-Agent": "SchedR-Pro-Pages", "Accept": "application/vnd.github+json"}
+    headers = {"User-Agent": "SchedR-Pages", "Accept": "application/vnd.github+json"}
     if os.environ.get("GH_TOKEN"):
         headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
     if not path.startswith("/releases"):

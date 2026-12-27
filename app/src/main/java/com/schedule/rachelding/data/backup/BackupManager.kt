@@ -172,7 +172,7 @@ class BackupManager(private val context: Context) {
                 val meta = JSONObject(ArchiveIO.manifest(zip, me))
                 val schema = meta.optInt("schemaVersion", 0)
                 appVersion = meta.optString("appVersionName")
-                check(BackupPolicy.accepts(meta.optString("applicationId"), BuildConfig.APPLICATION_ID, schema)) { "请选择 SchedR-Pro 生成的备份" }
+                check(BackupPolicy.accepts(meta.optString("applicationId"), BuildConfig.APPLICATION_ID, schema)) { "请选择 SchedR 生成的备份" }
                 if (schema > SCHEMA_VERSION) {
                     return@runCatching Result(
                         false,

@@ -1,6 +1,6 @@
 # 发布与网站维护
 
-[构建环境](../BUILD.md) · [安装说明](../INSTALL.md) · [更新日志](../CHANGELOG.md) · [Actions](https://github.com/moyy001/SchedR-Pro/actions)
+[构建环境](../BUILD.md) · [安装说明](../INSTALL.md) · [更新日志](../CHANGELOG.md) · [Actions](https://github.com/moyy001/SchedR/actions)
 
 ## 版本只改一处
 
@@ -20,7 +20,7 @@ git add gradle.properties CHANGELOG.md README.md
 git commit -m "Prepare $TAG"
 git push origin main
 # 在 main 构建和 UI 检查通过后
-git tag -a "$TAG" -m "SchedR-Pro $TAG"
+git tag -a "$TAG" -m "SchedR $TAG"
 git push origin "$TAG"
 ```
 
@@ -41,12 +41,12 @@ git push origin "$TAG"
 ```sh
 TAG=$(python3 tools/release.py version)
 SHA=$(git rev-parse HEAD)
-APK="SchedR-Pro-$TAG-Android-arm64-v8a.apk"
+APK="SchedR-$TAG-Android-arm64-v8a.apk"
 gh run download "$RUN" -n "android-unsigned-$SHA" -D dist/input
 python3 tools/release.py sign --unsigned dist/input/unsigned.apk --apk "dist/$APK"
 python3 tools/release.py compare --unsigned dist/input/unsigned.apk --apk "dist/$APK"
 # 先安装并验证签名后的确切文件，再建立只含该 APK 的草稿
-gh release create "$TAG" --verify-tag --draft --title "SchedR-Pro $TAG" --notes "待校验" "dist/$APK"
+gh release create "$TAG" --verify-tag --draft --title "SchedR $TAG" --notes "待校验" "dist/$APK"
 gh workflow run android.yml --ref "$TAG" -f build_run="$RUN"
 ```
 
@@ -60,7 +60,7 @@ gh workflow run android.yml --ref "$TAG" -f build_run="$RUN"
 TAG=$(python3 tools/release.py version)
 python3 tools/release.py package --tag "$TAG"
 (cd dist && sha256sum -c SHA256SUMS.txt)
-gh release create "$TAG" --verify-tag --draft --title "SchedR-Pro $TAG" --notes-file dist/NOTES.md dist/*.apk dist/*.zip dist/SHA256SUMS.txt
+gh release create "$TAG" --verify-tag --draft --title "SchedR $TAG" --notes-file dist/NOTES.md dist/*.apk dist/*.zip dist/SHA256SUMS.txt
 # 最后核对标签、说明、大小和下载文件，确认无误后才发布
 gh release edit "$TAG" --draft=false --latest
 ```
@@ -69,16 +69,16 @@ Source 是标签对应的 Git 文件归档。Deploy 只含静态站点和必要�
 
 ## 网站
 
-**生产地址：** [moyy001.github.io/SchedR-Pro/](https://moyy001.github.io/SchedR-Pro/)。在仓库 Settings → Pages 选择 GitHub Actions。只上传 `_site/`，不上传项目根目录。站点不需要付费服务器、前端 Token、npm 或第三方 CDN。
+**生产地址：** [moyy001.github.io/SchedR/](https://moyy001.github.io/SchedR/)。在仓库 Settings → Pages 选择 GitHub Actions。只上传 `_site/`，不上传项目根目录。站点不需要付费服务器、前端 Token、npm 或第三方 CDN。
 
 - 修改 [site/](../site) 并提交到主分支，或在 Actions 手动运行 [GitHub Pages](../.github/workflows/pages.yml)。
 - 工作流在部署前读取正式 Releases，校验文件和相对链接，生成 `catalog.js` 与首屏直链。运行时从公开 API 交叉核对最新正式版；请求超时或限流回退部署快照。发布流程显式调用 Pages，不依赖令牌触发二次事件。
 - 单独部署 Deploy 包时，保留目录结构，站点入口是 `index.html`。迁移至其他仓库需同时检查 `tools/site.py`、`site/` 中项目名、API、SEO 和 Actions 的仓库限定。
-- 本地验证用空输出目录。端口只监听回环地址。打开 `http://127.0.0.1:8000/SchedR-Pro/`。重建请指定新的空目录。
+- 本地验证用空输出目录。端口只监听回环地址。打开 `http://127.0.0.1:8000/SchedR/`。重建请指定新的空目录。
 
 ```sh
 node --check site/app.js
-python3 tools/site.py --output _site/SchedR-Pro
+python3 tools/site.py --output _site/SchedR
 python3 -m http.server 8000 --bind 127.0.0.1 --directory _site
 ```
 

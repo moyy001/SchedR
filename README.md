@@ -1,19 +1,19 @@
 <div align="center">
 
-<a href="https://moyy001.github.io/SchedR-Pro/"><img src="site/assets/share.png" alt="SchedR-Pro · 校园的一天，一目了然。Android 应用实测画面" width="100%"></a>
+<a href="https://moyy001.github.io/SchedR/"><img src="site/assets/share.png" alt="SchedR · 校园的一天，一目了然。Android 应用实测画面" width="100%"></a>
 
-# SchedR-Pro
+# SchedR
 
 **把课表、作息、取件和生活扫码放在一起的 Android 校园助手。**
 
-<a href="https://github.com/moyy001/SchedR-Pro/releases/latest"><img alt="正式版" src="https://img.shields.io/github/v/release/moyy001/SchedR-Pro?color=176edc&amp;label=release&amp;style=flat"></a>
-<a href="https://github.com/moyy001/SchedR-Pro/releases"><img alt="Release 文件总下载量" src="https://img.shields.io/github/downloads/moyy001/SchedR-Pro/total?color=358665&amp;label=downloads"></a>
-<a href="https://github.com/moyy001/SchedR-Pro/actions/workflows/android.yml"><img alt="Android 构建及测试状态" src="https://github.com/moyy001/SchedR-Pro/actions/workflows/android.yml/badge.svg?branch=main"></a>
-<a href="https://github.com/moyy001/SchedR-Pro/actions/workflows/pages.yml"><img alt="官网构建状态" src="https://github.com/moyy001/SchedR-Pro/actions/workflows/pages.yml/badge.svg"></a>
+<a href="https://github.com/moyy001/SchedR/releases/latest"><img alt="正式版" src="https://img.shields.io/github/v/release/moyy001/SchedR?color=176edc&amp;label=release&amp;style=flat"></a>
+<a href="https://github.com/moyy001/SchedR/releases"><img alt="Release 文件总下载量" src="https://img.shields.io/github/downloads/moyy001/SchedR/total?color=358665&amp;label=downloads"></a>
+<a href="https://github.com/moyy001/SchedR/actions/workflows/android.yml"><img alt="Android 构建及测试状态" src="https://github.com/moyy001/SchedR/actions/workflows/android.yml/badge.svg?branch=main"></a>
+<a href="https://github.com/moyy001/SchedR/actions/workflows/pages.yml"><img alt="官网构建状态" src="https://github.com/moyy001/SchedR/actions/workflows/pages.yml/badge.svg"></a>
 <a href="parcly/LICENSE"><img alt="含 Parcly 的组合版本 GPL v3" src="https://img.shields.io/badge/bundle-GPL_v3-63539d"></a>
 <a href="LICENSE"><img alt="原有代码 MIT" src="https://img.shields.io/badge/upstream-MIT-52657c"></a>
 
-[**官方网站**](https://moyy001.github.io/SchedR-Pro/)　·　[**立即下载**](https://github.com/moyy001/SchedR-Pro/releases/latest)　·　[使用指南](docs/GUIDE.md)　·　[完整更新日志](CHANGELOG.md)　·　[反馈问题](https://github.com/moyy001/SchedR-Pro/issues)
+[**官方网站**](https://moyy001.github.io/SchedR/)　·　[**立即下载**](https://github.com/moyy001/SchedR/releases/latest)　·　[使用指南](docs/GUIDE.md)　·　[完整更新日志](CHANGELOG.md)　·　[反馈问题](https://github.com/moyy001/SchedR/issues)
 
 </div>
 
@@ -21,7 +21,7 @@
 
 打开首页，先看到今天还剩什么课。单周早上跑操、双周提前上课，不用每周重写课表。课间想查包裹、放学去取件或在宿舍扫设备，也不必先录入教务账号。
 
-> **下载哪个？** Android 8.0 及以上、支持 `arm64-v8a` 的手机，请在 [下载中心](https://moyy001.github.io/SchedR-Pro/#download) 选择 **APK**。换自旧校园版，先[导出备份并迁移](INSTALL.md)，不要先卸载旧应用。此处提供公开版，首装不预置课表和账号。
+> **下载哪个？** Android 8.0 及以上、支持 `arm64-v8a` 的手机，请在 [下载中心](https://moyy001.github.io/SchedR/#download) 选择 **APK**。换自旧校园版，先[导出备份并迁移](INSTALL.md)，不要先卸载旧应用。此处提供公开版，首装不预置课表和账号。
 
 ## 从第一节课到晚自习
 
@@ -53,7 +53,7 @@
 
 ## 三步上手
 
-1. **安装。** 从 [Releases](https://github.com/moyy001/SchedR-Pro/releases/latest) 下载 APK，按 [安装说明](INSTALL.md) 比对 `SHA256SUMS.txt`。仅授予所用功能需要的权限。
+1. **安装。** 从 [Releases](https://github.com/moyy001/SchedR/releases/latest) 下载 APK，按 [安装说明](INSTALL.md) 比对 `SHA256SUMS.txt`。仅授予所用功能需要的权限。
 2. **校准。** 在「我的 → 课程表设置」配置学期、本周、上课时间，再到「课程」点右上角 **＋**。要试用，可在空白课表中导入示例。
 3. **开提醒。** 先核对下一节课的日期和时间，再允许通知。在「快递 → 我的」登录需要的平台，其余平台可不登录。
 
@@ -62,11 +62,11 @@
 ## 更新速览
 
 <!-- release-summary:start -->
-**当前开发版 · Unreleased**　[正式版本与发布日期](https://github.com/moyy001/SchedR-Pro/releases/latest)
+**当前开发版 · Unreleased**　[正式版本与发布日期](https://github.com/moyy001/SchedR/releases/latest)
 
 - 课程支持从示例开始，常用服务放在同一底栏。统一主页与快递的胶囊、切页和按钮反馈。
 - 「我的」集中设置配色和材质。快递账号按平台管理，诊断及数据操作默认收起。
-- 固定流星启动图标，改进连堂节次刷新。Pro 公开版使用独立应用 ID 与签名。
+- 固定流星启动图标，改进连堂节次刷新。SchedR 公开版使用独立应用 ID 与签名。
 
 <!-- release-summary:end -->
 
@@ -76,10 +76,10 @@
 
 | Release 文件 | 用途 | 入口 |
 | --- | --- | --- |
-| `SchedR-Pro-v…-Android-arm64-v8a.apk` | 已签名的 Android 安装包 | [手机下载](https://moyy001.github.io/SchedR-Pro/#download) |
-| `SchedR-Pro-v…-Source.zip` | 对应 Git 标签的源码，含构建说明、许可证和 Gradle Wrapper | [源码构建](BUILD.md) |
-| `SchedR-Pro-v…-Deploy.zip` | 静态官网、离线版本快照及说明文档，不是 App | [官网维护](docs/RELEASING.md) |
-| `SHA256SUMS.txt` | 以上三个文件的校验清单 | [下载清单](https://github.com/moyy001/SchedR-Pro/releases/latest/download/SHA256SUMS.txt) |
+| `SchedR-v…-Android-arm64-v8a.apk` | 已签名的 Android 安装包 | [手机下载](https://moyy001.github.io/SchedR/#download) |
+| `SchedR-v…-Source.zip` | 对应 Git 标签的源码，含构建说明、许可证和 Gradle Wrapper | [源码构建](BUILD.md) |
+| `SchedR-v…-Deploy.zip` | 静态官网、离线版本快照及说明文档，不是 App | [官网维护](docs/RELEASING.md) |
+| `SHA256SUMS.txt` | 以上三个文件的校验清单 | [下载清单](https://github.com/moyy001/SchedR/releases/latest/download/SHA256SUMS.txt) |
 
 没有 Windows 安装程序、iOS 客户端或便携版。GitHub 自动生成的 Source code 链接不等同于签名安装包。历史版本保留原有命名。
 
@@ -95,8 +95,8 @@
 在准备好 JDK 21、Android SDK 36、Flutter 3.41.9 与 Python 3.11+ 的环境中：
 
 ```sh
-git clone https://github.com/moyy001/SchedR-Pro.git
-cd SchedR-Pro
+git clone https://github.com/moyy001/SchedR.git
+cd SchedR
 flutter precache --android
 ./gradlew -PpythonExe=python3 :app:testDebugUnitTest :app:assemblePreview
 ```
@@ -108,7 +108,7 @@ Windows 请使用 `.\gradlew.bat -PpythonExe=python`。预览包与正式包签�
 <details>
 <summary>更新后桌面是不是会出现两个应用？</summary>
 
-Pro 与旧校园版的包名不同，可以同时存在。迁移后逐项检查课程、周次与作息。请重新登录所需平台，再决定是否移除旧版。
+SchedR 与旧校园版的包名不同，可以同时存在。迁移后逐项检查课程、周次与作息。请重新登录所需平台，再决定是否移除旧版。
 </details>
 
 <details>
@@ -126,7 +126,7 @@ Pro 与旧校园版的包名不同，可以同时存在。迁移后逐项检查�
 <details>
 <summary>为什么官网能打开，但动态版本信息没更新？</summary>
 
-页面在 GitHub API 不可用时保留最近一次部署快照。以 [GitHub Releases](https://github.com/moyy001/SchedR-Pro/releases) 为准，维护者可按[部署指南](docs/RELEASING.md)检查 Actions。
+页面在 GitHub API 不可用时保留最近一次部署快照。以 [GitHub Releases](https://github.com/moyy001/SchedR/releases) 为准，维护者可按[部署指南](docs/RELEASING.md)检查 Actions。
 </details>
 
 ## 参与项目

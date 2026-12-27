@@ -147,7 +147,7 @@
   function showImage(el, item, dir) {
     const changed = el.getAttribute('src') !== item.dataset.shot;
     el.src = item.dataset.shot;
-    el.alt = 'SchedR-Pro · ' + item.textContent;
+    el.alt = 'SchedR · ' + item.textContent;
     if (!changed || light() || !el.animate) return;
     el.onload = () => {
       el.getAnimations?.().forEach(a => a.cancel());
@@ -220,7 +220,7 @@
 
   // Treat API responses as data only. All links are built from this repository,
   // a stable numeric tag and an asset name checked against an allow-list.
-  const repo = 'moyy001/SchedR-Pro';
+  const repo = 'moyy001/SchedR';
   const github = 'https://github.com/' + repo;
   const api = 'https://api.github.com/repos/' + repo + '/releases';
   const download = (tag,name) => github + '/releases/download/' + tag + '/' + encodeURIComponent(name);

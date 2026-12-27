@@ -1,4 +1,4 @@
-// SchedR-Pro adaptation of Parcly v1.0.0+21 (GPL-3.0).
+// SchedR adaptation of Parcly v1.0.0+21 (GPL-3.0).
 // Only the fields required by the native package cards cross this interface.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

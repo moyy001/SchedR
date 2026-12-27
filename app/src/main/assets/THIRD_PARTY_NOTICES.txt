@@ -1,4 +1,4 @@
-SchedR-Pro / 开源许可说明
+SchedR / 开源许可说明
 
 SchedR 原有代码采用 MIT 协议。含 Parcly 模块的组合版本按 GNU GPL v3 提供；各组件保留原许可。
 
@@ -22,7 +22,7 @@ SchedR 原有代码采用 MIT 协议。含 Parcly 模块的组合版本按 GNU G
 - 购物平台同步、网页登录与相应设置来自 Granter-z/parcly（GPL v3）。
   https://github.com/Granter-z/parcly/tree/7f38825efbcb4be1c6d1fbedffea7601fdfc1311
   适配：2026-12-22，在校园版内嵌三平台引擎，复用原生界面，适配存储、通知与登录返回。
-  对应源码和修改说明：https://github.com/moyy001/SchedR-Pro/releases；许可全文见下。
+  对应源码和修改说明：https://github.com/moyy001/SchedR/releases；许可全文见下。
 - Flutter（BSD-3-Clause）和 Dart 依赖的许可见 assets/flutter_assets/NOTICES.Z。
 
 ## 扫一扫 · 设备码兼容参考

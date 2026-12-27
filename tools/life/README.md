@@ -31,8 +31,8 @@ $sign = Join-Path $env:USERPROFILE ".android\debug.keystore"
 $dir = "app/build/outputs/apk"
 $tag = python -B tools/release.py version
 if ($LASTEXITCODE -ne 0) { throw "读取版本号失败" }
-$preview = "$dir/preview/SchedR-Pro-${tag}-preview.apk"
-$combined = "$dir/combined/SchedR-Pro-${tag}-preview.apk"
+$preview = "$dir/preview/SchedR-${tag}-preview.apk"
+$combined = "$dir/combined/SchedR-${tag}-preview.apk"
 
 .\gradlew.bat -PcampusLifeModule=true :app:testDebugUnitTest :app:assemblePreview
 if ($LASTEXITCODE -ne 0) { throw "校园版构建失败" }

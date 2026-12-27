@@ -1,4 +1,4 @@
-// SchedR-Pro: keep native navigation/cards, drive the real Parcly services.
+// SchedR: keep native navigation/cards, drive the real Parcly services.
 import 'dart:async';
 
 import 'package:flutter/material.dart';

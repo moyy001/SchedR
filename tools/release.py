@@ -1,4 +1,4 @@
-"""SchedR-Pro release checks, deterministic source archive and release notes.
+"""SchedR release checks, deterministic source archive and release notes.
 
 Only a fully signed and verified public Android package can be included.
 This program neither creates credentials nor calls a publishing API.
@@ -29,7 +29,7 @@ BUILD = re.findall(r"^appVersionCode=(\d+)$", PROPS, re.M)
 if len(VERSION) != 1 or len(BUILD) != 1:
     raise ValueError("One semantic appVersionName and one integer appVersionCode are required")
 TAG = "v" + VERSION[0]
-STEM = "SchedR-Pro-" + TAG
+STEM = "SchedR-" + TAG
 APK = STEM + "-Android-arm64-v8a.apk"
 SOURCE = STEM + "-Source.zip"
 DEPLOY = STEM + "-Deploy.zip"
@@ -124,7 +124,7 @@ def check(tag=None):
     require(bool(re.fullmatch("[0-9a-f]{64}", CERT)), "Certificate digest required")
     gradle = (ROOT / "app/build.gradle.kts").read_text("utf8")
     require(f'applicationId = "{ID}"' in gradle and "minSdk = 26" in gradle and '"arm64-v8a"' in gradle, "Check Android package metadata")
-    require('name="app_name">SchedR-Pro</string>' in (ROOT / "app/src/main/res/values/strings.xml").read_text("utf8"), "Wrong label")
+    require('name="app_name">SchedR</string>' in (ROOT / "app/src/main/res/values/strings.xml").read_text("utf8"), "Wrong label")
     paths = tracked()
     required = {"README.md", "CHANGELOG.md", "LICENSE", "USE-POLICY.md", "THIRD_PARTY_NOTICES.md", "BUILD.md",
                 "INSTALL.md", "parcly/LICENSE", "gradlew", "gradle/wrapper/gradle-wrapper.jar", "site/index.html",
@@ -147,7 +147,7 @@ def verify(path: Path, signed=True):
     require(path.is_file(), f"Missing package: {path.name}")
     info = run(*binary("aapt2"), "dump", "badging", path)
     for required in (f"package: name='{ID}' versionCode='{BUILD[0]}' versionName='{VERSION[0]}'",
-                     "minSdkVersion:'26'", "application-label:'SchedR-Pro'", "native-code: 'arm64-v8a'"):
+                     "minSdkVersion:'26'", "application-label:'SchedR'", "native-code: 'arm64-v8a'"):
         require(required in info, "Package mismatch: " + required)
     require("application-debuggable" not in info, "Release must not be debuggable")
     manifest = run(*binary("aapt2"), "dump", "xmltree", path, "--file", "AndroidManifest.xml")
@@ -255,7 +255,7 @@ def release_text(out, body):
     size = (out / APK).stat().st_size / (1024 * 1024)
     return f"""**[下载 Android 安装包 · {size:.1f} MiB]({links}/{APK})**　·　[官网]({site.PUBLIC})　·　[安装与迁移]({git}/INSTALL.md)
 
-Android 8.0+ · arm64-v8a · 构建 {BUILD[0]}。手机只需下载 APK。请先备份，旧校园公开版与 Pro 可并存。
+Android 8.0+ · arm64-v8a · 构建 {BUILD[0]}。手机只需下载 APK。请先备份，旧校园公开版与 SchedR 可并存。
 
 {body}
 

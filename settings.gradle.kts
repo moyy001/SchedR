@@ -37,5 +37,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SchedR-Pro"
+rootProject.name = "SchedR"
 include(":app")

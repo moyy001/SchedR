@@ -48,17 +48,17 @@ jobs:
           python tools/site.py --output _site "${args[@]}"
           test -s _site/assets/share.png
           test -s _site/catalog.js
-          if grep -Eq 'releases/download/v[0-9.]+/SchedR-Pro-v[0-9.]+-Android-arm64-v8a.apk' _site/index.html; then
+          if grep -Eq 'releases/download/v[0-9.]+/SchedR-v[0-9.]+-Android-arm64-v8a.apk' _site/index.html; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::No public Pro APK yet; the pre-Pro campus app must not be advertised as Pro."
+            echo "::notice::Waiting for the first signed SchedR APK. Do not promote the legacy package."
           fi
       - if: steps.site.outputs.ready == 'true'
         uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: _site
   deploy:
-    if: github.repository == 'moyy001/SchedR-Pro' && needs.build.outputs.ready == 'true'
+    if: github.repository == 'moyy001/SchedR' && needs.build.outputs.ready == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     needs: build

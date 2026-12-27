@@ -15,6 +15,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +35,9 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun LaundryPage(
     state: LaundryState,
+    watches: List<LaundryWatch>,
+    follow: (Appliance, Machine) -> Unit,
+    cancel: (LaundryWatch) -> Unit,
     back: () -> Unit,
     refresh: () -> Unit,
     chooseType: (Appliance) -> Unit,
@@ -41,12 +47,18 @@ internal fun LaundryPage(
 ) {
     val list = rememberLazyListState()
     LaunchedEffect(state.type, state.selected) { list.scrollToItem(0) }
-    val now by produceState(System.currentTimeMillis(), state.current.updatedAt) {
-        while (true) {
-            value = System.currentTimeMillis()
-            delay(15_000)
+    val owner = LocalLifecycleOwner.current
+    val now by produceState(System.currentTimeMillis(), state.current.updatedAt, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                value = System.currentTimeMillis()
+                delay(1_000L)
+            }
         }
     }
+    var showWatches by remember { mutableStateOf(false) }
+    LaunchedEffect(watches.isEmpty()) { if (watches.isEmpty()) showWatches = false }
+    if (showWatches && watches.isNotEmpty()) WatchList(watches, cancel) { showWatches = false }
     Column(
         Modifier.fillMaxSize().background(appBackground())
             .windowInsetsPadding(WindowInsets.safeDrawing),
@@ -59,8 +71,12 @@ internal fun LaundryPage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 LifeRoundAction(CdsIcons.AutoMirroredArrowBack, "返回", back)
-                Text("宿舍楼洗烘状态", color = InkDark, fontSize = 23.sp, lineHeight = 29.sp,
+                Text("宿舍楼洗烘状态", color = InkDark, fontSize = if (watches.isEmpty()) 23.sp else 21.sp,
+                    lineHeight = 29.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
+                if (watches.isNotEmpty()) {
+                    WatchButton(watches.size.toString(), true, "已关注 ${watches.size}") { showWatches = true }
+                }
             }
             CdsSegmented(
                 items = Appliance.entries.map { category ->
@@ -93,7 +109,10 @@ internal fun LaundryPage(
                         EmptyRow("本楼暂无符合条件的${state.type.label}", "查看全部") { filter(null) }
                     }
                     items(state.visible, key = { "${state.type.code}:${it.id}" }) { machine ->
-                        MachineRow(machine, state.type, now, current.error != null)
+                        val watch = watches.firstOrNull { it.sameRun(state.type, machine) }
+                        MachineRow(machine, state.type, now, current.error != null, watch) {
+                            if (watch != null) cancel(watch) else follow(state.type, machine)
+                        }
                     }
                 } else if (current.ready) {
                     item(key = "nothing") {
@@ -114,7 +133,7 @@ internal fun LaundryPage(
                     }
                 }
                 item(key = "foot") {
-                    Text("海乐生活 · 仅查询状态，实际使用请到设备旁扫码。", color = InkGray,
+                    Text("海乐生活 · 仅查询状态，实际使用请到设备旁扫码。\n进度从首次看到本轮运行时起算，不代表机器实际洗程。关注仅限本次，系统省电可能延迟提醒。", color = InkGray,
                         fontSize = 12.sp, lineHeight = 18.sp,
                         modifier = Modifier.padding(start = 9.dp, end = 9.dp, top = 2.dp))
                 }
@@ -281,19 +300,25 @@ private fun FilterRow(state: LaundryState, select: (Condition?) -> Unit) {
 }
 
 @Composable
-private fun MachineRow(row: Machine, type: Appliance, now: Long, outOfDate: Boolean) {
+private fun MachineRow(
+    row: Machine, type: Appliance, now: Long, outOfDate: Boolean, watch: LaundryWatch?, toggle: () -> Unit,
+) {
     val color = if (outOfDate) InkGray else tone(row.status)
     val running = row.status == Condition.RUNNING
+    val minutes = if (outOfDate) null else row.minutesLeft(now)
     val badge = when {
+        minutes != null -> "剩 $minutes 分钟"
+        !outOfDate && running && row.finishAt != null -> "待确认"
         row.state == 3 -> "故障"
         row.status == Condition.OTHER -> "待确认"
         else -> row.status.label
     }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(23.dp)).background(CardWhite)
-            .semantics(mergeDescendants = true) { }.padding(15.dp),
+            .padding(15.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+        Row(Modifier.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp)) {
             Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = .11f)),
                 contentAlignment = Alignment.Center) {
                 Icon(if (type == Appliance.WASH) CdsIcons.LocalLaundryService else CdsIcons.Air, null,
@@ -307,6 +332,10 @@ private fun MachineRow(row: Machine, type: Appliance, now: Long, outOfDate: Bool
             LifeBadge(badge, color = color, background = color.copy(alpha = .10f))
         }
         Spacer(Modifier.height(10.dp))
+        if (minutes != null && row.finishAt != null) {
+            RunningDetails(row, type, now, row.finishAt, watch, toggle)
+            return@Column
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val icon = when {
                 outOfDate -> CdsIcons.CloudOff
@@ -317,6 +346,89 @@ private fun MachineRow(row: Machine, type: Appliance, now: Long, outOfDate: Bool
             Icon(icon, null, Modifier.size(16.dp), tint = color)
             Text(if (outOfDate) "上次查询的状态，请刷新后确认" else row.detail(now),
                 fontSize = 13.sp, lineHeight = 19.sp, color = color)
+        }
+    }
+}
+
+@Composable
+private fun RunningDetails(
+    machine: Machine, type: Appliance, now: Long, finish: Long, watch: LaundryWatch?, toggle: () -> Unit,
+) {
+    val color = LifeLook.actionInk
+    val reserve = when (machine.reserve) {
+        1 -> " · 可预约"
+        0 -> " · 已被约"
+        else -> ""
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("${type.action}中$reserve", fontSize = 13.sp, lineHeight = 18.sp, color = InkGray,
+            modifier = Modifier.weight(1f))
+        Text("预计 ${CampusLaundry.eta(finish, now)} 完成", color = InkGray, fontSize = 13.sp, lineHeight = 18.sp)
+    }
+    val progress = machine.progress(now, watch?.since ?: machine.observedAt)
+    if (progress != null) {
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(InkGray.copy(alpha = .13f))
+            .semantics {
+                contentDescription = "自首次查看起的预计进度"
+                progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+            }) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(LifeLook.blue, CircleShape))
+        }
+    }
+    Spacer(Modifier.height(9.dp))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val following = watch != null
+        Text(
+            if (following) "本次结束提醒已开启" else "关注后${type.done}自动提醒",
+            color = if (following) color else InkGray,
+            fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f),
+        )
+        WatchButton(if (following) "已关注" else "关注", following,
+            (if (following) "取消关注" else "关注") + machine.name, toggle)
+    }
+}
+
+@Composable
+private fun WatchButton(text: String, active: Boolean, description: String, onClick: () -> Unit) {
+    val color = LifeLook.actionInk
+    LifeButton(
+        onClick = onClick, variant = CdsButtonVariant.Secondary, height = 36.dp,
+        padding = PaddingValues(horizontal = 12.dp),
+        fill = color.copy(alpha = if (active) .16f else .10f), ink = color,
+        modifier = Modifier.semantics { contentDescription = description; selected = active },
+    ) {
+        Icon(if (active) CdsIcons.NotificationsActive else CdsIcons.NotificationsNone, null,
+            modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(text, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun WatchList(items: List<LaundryWatch>, cancel: (LaundryWatch) -> Unit, close: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = close) {
+        Column(Modifier.fillMaxWidth().clip(LifeLook.panel).background(CardWhite).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("洗烘提醒", fontSize = 20.sp, color = InkDark, fontWeight = FontWeight.Bold)
+            Text("只关注本次运行。到预计时间会再查一次，未确认空闲时仅提示你核对。",
+                color = InkGray, fontSize = 13.sp, lineHeight = 19.sp)
+            LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(items, key = { it.token }) { item ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item.name, fontSize = 15.sp, color = InkDark, fontWeight = FontWeight.SemiBold)
+                            Text("${item.type.label} · ${CampusLaundry.clock(item.due, false)}",
+                                fontSize = 13.sp, color = InkGray)
+                        }
+                        WatchButton("取消", false, "取消关注" + item.name) { cancel(item) }
+                    }
+                }
+            }
+            LifeButton(onClick = close, modifier = Modifier.fillMaxWidth(), height = 42.dp) { Text("关闭") }
         }
     }
 }

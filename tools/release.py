@@ -13,6 +13,7 @@ from pathlib import Path
 import io
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -212,6 +213,43 @@ def archive(dest, entries):
     print("Verified", dest.name, dest.stat().st_size, digest(dest))
 
 
+def deployment_docs(site_files: set[str]):
+    """Relink the bundled guides: local text and pictures, tagged URLs for source-only files."""
+    names = ("README.md", "INSTALL.md", "CHANGELOG.md", "BUILD.md", "CONTRIBUTING.md",
+             "PRIVACY.md", "THIRD_PARTY_NOTICES.md", "USE-POLICY.md", "LICENSE",
+             "parcly/LICENSE", "parcly/UPSTREAM.md", "tools/release-signing.sha256")
+    copies = {key: "docs/" + key for key in names}
+    copies.update({"docs/RELEASING.md": "docs/DEPLOY.md", "docs/GUIDE.md": "docs/GUIDE.md"})
+    refs = re.compile(r'(\]\(|(?:href|src)=")([^")\s]+)')
+    bundled = []
+
+    for src, dest in copies.items():
+        def relative(match):
+            prefix, link = match.groups()
+            if link.startswith(("https://", "#")):
+                return match[0]
+            path, sep, anchor = link.partition("#")
+            key = posixpath.normpath(posixpath.join(posixpath.dirname(src), path))
+            require(not key.startswith(("/", "../")) and ":" not in key and "\\" not in key,
+                    f"Invalid reference {link} in {src}")
+            target = copies.get(key)
+            if key.startswith("site/") and key[5:] in site_files:
+                target = key[5:]
+            if target:
+                result = posixpath.relpath(target, posixpath.dirname(dest))
+            else:
+                require((ROOT / key).exists(), f"Broken link {link} in {src}")
+                view = "tree" if (ROOT / key).is_dir() else "blob"
+                result = f"{URL}/{view}/{TAG}/{key}"
+            return prefix + result + sep + anchor
+
+        data = (ROOT / src).read_bytes()
+        if src.endswith(".md"):
+            data = refs.sub(relative, data.decode("utf8")).encode("utf8")
+        bundled.append((dest, data))
+    return bundled
+
+
 def assembled(out: Path, previous, stable: bool):
     when, body = notes(stable)
     package = out / APK
@@ -239,9 +277,7 @@ def assembled(out: Path, previous, stable: bool):
         folder = Path(temp)
         site.build(folder, rows, TAG if when else None)
         files = [(p.relative_to(folder).as_posix(), p.read_bytes()) for p in folder.rglob("*") if p.is_file()]
-        files += [("docs/" + p, (ROOT / p).read_bytes()) for p in ("INSTALL.md", "CHANGELOG.md", "LICENSE", "docs/GUIDE.md",
-                  "USE-POLICY.md", "PRIVACY.md", "BUILD.md", "THIRD_PARTY_NOTICES.md", "parcly/LICENSE")]
-        files += [("docs/DEPLOY.md", (ROOT / "docs/RELEASING.md").read_bytes())]
+        files += deployment_docs({key for key, _ in files})
         archive(out / DEPLOY, files)
     lines = [digest(out / f) + "  " + f for f in FILES]
     (out / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")

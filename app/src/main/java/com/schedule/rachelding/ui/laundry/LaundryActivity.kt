@@ -1,9 +1,16 @@
 package com.schedule.rachelding.ui.laundry
 
+import android.Manifest
 import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -28,13 +35,81 @@ import kotlinx.coroutines.launch
 class LaundryActivity : ComponentActivity() {
     private val model by viewModels<LaundryViewModel>()
 
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val pending = model.pending
+        model.pending = null
+        if (ok && pending != null) save(pending) else explainPermission()
+    }
+
+    private fun feedback(text: String) {
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun explainPermission() {
+        model.requestSettings = true
+        feedback("未设置提醒，请先允许「洗烘结束提醒」通知")
+    }
+
+    private fun save(watch: LaundryWatch) {
+        if (!LaundryReminders.allowed(this)) return explainPermission()
+        model.requestSettings = false
+        lifecycleScope.launch {
+            if (LaundryReminders.follow(application, watch)) {
+                feedback("已关注，本次预计 " + CampusLaundry.clock(watch.due, false) + " 提醒")
+            } else feedback("未能设置提醒，请刷新后重试")
+        }
+    }
+
+    private fun follow(kind: Appliance, machine: Machine) {
+        val watch = LaundryWatch.from(kind, machine, System.currentTimeMillis())
+            ?: return feedback("预计时间已到，请刷新确认")
+        if (LaundryReminders.allowed(this)) return save(watch)
+        if (model.requestSettings) {
+            val app = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            val channel = getSystemService(NotificationManager::class.java)
+            val target = if (channel?.areNotificationsEnabled() == true) {
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, LaundryReminders.CHANNEL)
+            } else app
+            runCatching { startActivity(target) }.onFailure { explainPermission() }
+        } else if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            model.pending = watch
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else explainPermission()
+    }
+
+    private fun cancel(watch: LaundryWatch) {
+        lifecycleScope.launch {
+            if (LaundryReminders.cancel(application, watch)) feedback("已取消关注")
+            else feedback("取消失败，请重试")
+        }
+    }
+
+    private fun handleReminder(intent: Intent) {
+        val building = intent.getStringExtra("building") ?: return
+        val type = Appliance.entries.find { it.code == intent.getStringExtra("type") } ?: return
+        model.openReminder(type, building)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleReminder(intent)
+        model.refresh()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) handleReminder(intent)
         setContent {
             TimetableTheme {
                 val state by model.state.collectAsStateWithLifecycle()
+                val watches by LaundryReminders.watches.collectAsStateWithLifecycle()
                 LaundryPage(
+                    watches = watches, follow = ::follow, cancel = ::cancel,
                     state = state, back = { finish() }, refresh = { model.refresh() },
                     chooseType = model::chooseType, chooseBuilding = model::chooseBuilding,
                     pin = model::togglePin, filter = model::filter,
@@ -43,10 +118,8 @@ class LaundryActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                while (isActive) {
-                    model.refresh(automatic = true)
-                    delay(60_000)
-                }
+                launch { LaundryReminders.restore(application) }
+                while (isActive) delay(model.refresh(automatic = true))
             }
         }
     }
@@ -58,7 +131,7 @@ class LaundryActivity : ComponentActivity() {
     }
 }
 
-/** Only building choices are saved. No account, tracking IDs or machine inventory on disk. */
+/** The inventory stays in memory. Separate storage is used only for opted-in reminders. */
 internal class LaundryViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("laundry_512", Context.MODE_PRIVATE)
     private val api = LaundryApi()
@@ -73,12 +146,17 @@ internal class LaundryViewModel(application: Application) : AndroidViewModel(app
     private var inFlight = false
     private var lastStart: Long? = null
 
-    fun refresh(automatic: Boolean = false) {
-        if (inFlight) return
+    var pending: LaundryWatch? = null
+    var requestSettings = false
+
+    fun openReminder(type: Appliance, building: String) {
+        mutable.update { it.copy(type = type, selected = building, filter = null) }
+    }
+
+    fun refresh(automatic: Boolean = false): Long {
         val now = SystemClock.elapsedRealtime()
-        // Rotate/resume without refetching fresh data; explicit refresh remains available.
-        if (automatic && lastStart?.let { now - it < 45_000 } == true &&
-            state.value.stock.values.none { it.error != null }) return
+        val wait = waitForRefresh(now, lastStart, inFlight, state.value.stock.values.any { it.error != null })
+        if (inFlight || (automatic && wait > 0L)) return wait
         inFlight = true
         lastStart = now
         mutable.update { it.copy(loading = true) }
@@ -87,11 +165,13 @@ internal class LaundryViewModel(application: Application) : AndroidViewModel(app
                 val stock = api.refresh(state.value.stock)
                 // Re-read selection after I/O so taps during a manual refresh always win.
                 mutable.update { it.refreshed(stock) }
+                LaundryReminders.reconcile(getApplication(), stock)
             } finally {
                 inFlight = false
                 mutable.update { it.copy(loading = false) }
             }
         }
+        return REFRESH_MS
     }
 
     fun chooseType(value: Appliance) {

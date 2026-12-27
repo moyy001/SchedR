@@ -133,7 +133,15 @@ def check(out: Path):
           f"{sum(p.stat().st_size for p in out.rglob('*') if p.is_file()):,} bytes")
 
 
-def build(out: Path, entries: list[dict], latest: str | None = None):
+def root_site(owner: str) -> str:
+    """The Pages repository for an organization must be <owner>.github.io, in lowercase."""
+    if not re.fullmatch(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", owner) or len(owner) > 39:
+        raise ValueError("Use just the GitHub owner name, not a URL or repository path")
+    return f"https://{owner.lower()}.github.io/"
+
+
+def build(out: Path, entries: list[dict], latest: str | None = None, *, pages_owner: str | None = None):
+    canonical = root_site(pages_owner) if pages_owner is not None else PUBLIC
     rows = normalize(entries, latest)
     if not rows:
         raise ValueError("No stable Releases. Refusing to deploy an empty download page.")
@@ -163,6 +171,15 @@ def build(out: Path, entries: list[dict], latest: str | None = None):
     html = html.replace('href="' + URL + '/releases/latest" data-apk',
                         'href="' + URL + '/releases/download/' + code + '/' + apk["name"] + '" data-apk')
     path.write_text(html, encoding="utf8", newline="\n")
+    # Only the three discovery files contain a deployment origin. Keep source, API and
+    # binary download links on the Android repository, including on organization Pages.
+    for name, count in (("index.html", 3), ("robots.txt", 1), ("sitemap.xml", 1)):
+        item = out / name
+        text = item.read_text("utf8")
+        if text.count(PUBLIC) != count:
+            raise ValueError(f"Check canonical URLs in {name} before publishing")
+        if canonical != PUBLIC:
+            item.write_text(text.replace(PUBLIC, canonical), encoding="utf8", newline="\n")
     check(out)
     print("Latest:", code, "·", len(rows), "verified stable releases")
     return rows
@@ -173,6 +190,7 @@ if __name__ == "__main__":
     cli.add_argument("--output", type=Path, default=ROOT / "_site")
     cli.add_argument("--history", type=Path, help="Use a local /releases response, no API access")
     cli.add_argument("--expect", help="Do not deploy stale catalog data")
+    cli.add_argument("--pages-owner", help="Build for the root of a GitHub user/organization Pages site")
     opts = cli.parse_args()
     if opts.history:
         items, current = json.loads(opts.history.read_text("utf8")), opts.expect
@@ -181,4 +199,4 @@ if __name__ == "__main__":
         items = history()
     if opts.expect and current != opts.expect:
         sys.exit("Release is not current: " + str(current))
-    build(opts.output, items, current)
+    build(opts.output, items, current, pages_owner=opts.pages_owner)

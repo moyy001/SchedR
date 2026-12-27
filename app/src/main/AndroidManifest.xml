@@ -237,6 +237,7 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:screenOrientation="portrait" />
 
+        <receiver android:name=".ui.laundry.LaundryReminderReceiver" android:exported="false" />
         <receiver android:name=".notify.NoticeCheckReceiver" android:exported="false" />
         <receiver android:name=".notify.ClassNoticeReceiver" android:exported="false" />
         <receiver android:name=".notify.ClassNoticeBootReceiver" android:exported="false">

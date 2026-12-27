@@ -69,8 +69,9 @@ Source 是标签对应的 Git 文件归档。Deploy 只含静态站点和必要�
 
 ## 网站
 
-**生产地址：** [SchedR](https://moyy001.github.io/SchedR/)。在仓库 Settings → Pages 选择 GitHub Actions。只上传 `_site/`，不上传项目根目录。站点不需要付费服务器、前端 Token、npm 或第三方 CDN。
+**生产地址：** [SchedR](https://moyy001.github.io/SchedR/)。在仓库 Settings → Pages 选择 GitHub Actions。只上传 `_site/`，不上传项目根目录。若使用发布页的 `Deploy.zip`，解压后应让 `index.html` 直接位于发布目录，不要额外套一层文件夹。压缩包里的 `docs/README.md` 是说明入口；使用指南、安装、许可、截图和版本记录随包提供，代码链接指向对应标签。站点不需要付费服务器、前端 Token、npm 或第三方 CDN。
 
+- 如果要迁移到组织根站，先核实自己能管理目标组织与同名的 `<组织名小写>.github.io` 仓库。用 `python tools/site.py --pages-owner <组织名> --output <全新空目录>` 构建，部署该目录到目标仓库的 Pages 根路径。此选项只改变站点的规范网址、分享图与搜索元数据，下载地址和更新源仍属于 SchedR 源码仓库。新站通过 HTTPS 和下载验证后再替换旧入口；不要把另一个 github.io 地址写入 CNAME。
 - 修改 [site/](../site) 并提交到主分支，或在 Actions 手动运行 [GitHub Pages](../.github/workflows/pages.yml)。
 - 工作流在部署前读取正式 Releases，校验文件和相对链接，生成 `catalog.js` 与首屏直链。运行时从公开 API 交叉核对最新正式版；请求超时或限流回退部署快照。发布流程显式调用 Pages，不依赖令牌触发二次事件。
 - 单独部署 Deploy 包时，保留目录结构，站点入口是 `index.html`。迁移至其他仓库需同时检查 `tools/site.py`、`site/` 中项目名、API、SEO 和 Actions 的仓库限定。

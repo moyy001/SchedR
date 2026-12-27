@@ -32,6 +32,7 @@ internal data class Machine(
     val state: Int,
     val finishAt: Long? = null,
     val reserve: Int? = null,
+    val observedAt: Long? = null,
 ) {
     val status = Condition.of(state)
 
@@ -39,10 +40,11 @@ internal data class Machine(
         Condition.IDLE -> "设备空闲，前往现场扫码使用"
         Condition.OTHER -> if (state == 3) "设备故障，请选其他机器" else "状态待确认，请稍后刷新"
         Condition.RUNNING -> {
-            val minutes = finishAt?.let { (it - now + 59_999L) / 60_000L }
+            val minutes = minutesLeft(now)
             when {
-                finishAt == null || minutes == null -> "正在使用，暂未提供结束时间"
+                finishAt == null -> "正在使用，暂未提供结束时间"
                 finishAt <= now -> "预计时间已到，刷新确认状态"
+                minutes == null -> "结束时间待确认，请稍后刷新"
                 else -> {
                     val clock = CampusLaundry.clock(finishAt, false)
                     val label = when (reserve) {
@@ -74,6 +76,12 @@ internal object CampusLaundry {
     }.getOrNull()
     fun clock(ms: Long, full: Boolean = true): String =
         (if (full) seconds else time).format(Instant.ofEpochMilli(ms))
+
+    fun eta(ms: Long, now: Long): String {
+        val nextDay = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate() >
+            Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        return (if (nextDay) "明日 " else "") + clock(ms, false)
+    }
 
     private val floor = Regex(
         """^(?:(?:学生)?(?:宿舍|公寓)[楼区]?\s*)?第?\s*([0-9]{1,3}|[一二两三四五六七八九十]{1,3})\s*(?:号\s*(?:宿舍楼|公寓楼|楼|栋|公寓)|栋|幢|#楼?)""",
@@ -132,7 +140,10 @@ internal data class Stock(
     fun update(snapshot: List<Machine>?, now: Long, message: String): Stock = when {
         snapshot == null -> copy(error = message)
         snapshot.isEmpty() && machines.isNotEmpty() -> copy(error = "本次没有返回设备")
-        else -> Stock(CampusLaundry.machines(snapshot), now)
+        else -> {
+            val previous = machines.associateBy { it.id }
+            Stock(CampusLaundry.machines(snapshot.map { it.observed(previous[it.id], now) }), now)
+        }
     }
 }
 
@@ -148,7 +159,7 @@ internal data class LaundryState(
     val current = stock[type] ?: Stock()
     val all = current.at(selected)
     val counts = all.groupingBy { it.status }.eachCount()
-    val visible = if (filter == null) all else all.filter { it.status == filter }
+    val visible = (if (filter == null) all else all.filter { it.status == filter }).byAvailability()
 
     fun refreshed(result: Map<Appliance, Stock>): LaundryState {
         val options = CampusLaundry.buildings(result.values.flatMap { it.byBuilding.keys }, pinned)

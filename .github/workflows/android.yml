@@ -28,7 +28,7 @@ concurrency:
 jobs:
   build:
     if: "inputs.build_run == ''"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -48,9 +48,21 @@ jobs:
           else
             python tools/release.py check
           fi
-      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
-      - name: Install Android dependencies
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+      - name: Verify the runner SDK and install missing Android components
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:?Android SDK missing on hosted runner}"
+          manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$manager" ]]; then manager="$(command -v sdkmanager)"; fi
+          packages=()
+          [[ -f "$sdk/platforms/android-36/android.jar" ]] || packages+=("platforms;android-36")
+          [[ -f "$sdk/build-tools/36.0.0/lib/apksigner.jar" ]] || packages+=("build-tools;36.0.0")
+          [[ -x "$sdk/platform-tools/adb" ]] || packages+=(platform-tools)
+          [[ -f "$sdk/ndk/28.2.13676358/source.properties" ]] || packages+=("ndk;28.2.13676358")
+          if (( ${#packages[@]} )); then "$manager" "${packages[@]}"; fi
+          test -x "$sdk/build-tools/36.0.0/aapt2"
+          test -x "$sdk/build-tools/36.0.0/zipalign"
+          test -f "$sdk/ndk/28.2.13676358/source.properties"
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           channel: stable
@@ -88,7 +100,7 @@ jobs:
       ((needs.build.result == 'success' && inputs.build_run == '') ||
        (github.event_name == 'workflow_dispatch' && inputs.build_run != '' && needs.build.result == 'skipped'))
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       actions: read
@@ -121,7 +133,12 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" > "$RUNNER_TEMP/run.json"
             jq -e --arg sha "$GITHUB_SHA" '.head_sha==$sha and .conclusion=="success" and .path==".github/workflows/android.yml" and (.event=="push" or .event=="workflow_dispatch")' "$RUNNER_TEMP/run.json"
           fi
-          sdkmanager "build-tools;36.0.0"
+          if [[ ! -f "$ANDROID_HOME/build-tools/36.0.0/lib/apksigner.jar" ]]; then
+            manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "$manager" ]]; then manager="$(command -v sdkmanager)"; fi
+            "$manager" "build-tools;36.0.0"
+          fi
+          test -x "$ANDROID_HOME/build-tools/36.0.0/aapt2"
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: android-unsigned-${{ github.sha }}

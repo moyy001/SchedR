@@ -64,7 +64,7 @@
 ## 更新速览
 
 <!-- release-summary:start -->
-**[v2.1.115](https://github.com/moyy001/SchedR/releases/tag/v2.1.115) · 2026-12-27**　[下载 Android 安装包](https://github.com/moyy001/SchedR/releases/download/v2.1.115/SchedR-v2.1.115-Android-arm64-v8a.apk)
+**[v2.1.115](https://github.com/moyy001/SchedR/releases/tag/v2.1.115) · 2026-12-28**　[下载 Android 安装包](https://github.com/moyy001/SchedR/releases/download/v2.1.115/SchedR-v2.1.115-Android-arm64-v8a.apk)
 
 - 主页、课程、快递、生活、我的统一圆角卡片与胶囊导航。按下、拖动选项和松手有连贯的反馈，课程和晚自习卡片保留圆角。
 - 洗烘设备按空闲、运行、异常分组。运行卡片显示剩余分钟、预计完成时间和从首次查看起的进度。点「关注」即可订阅本次提醒，支持取消；到点未确认空闲时只提示核对。

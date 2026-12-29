@@ -17,9 +17,9 @@
             tools:ignore="MissingClass,LockedOrientationActivity" />
         <activity android:name="com.journeyapps.barcodescanner.CaptureActivity"
             android:enabled="@bool/campus_life_enabled" android:exported="false"
-            android:process=":life" android:screenOrientation="sensorLandscape"
+            android:process=":life" android:screenOrientation="portrait"
             android:stateNotNeeded="true" android:windowSoftInputMode="stateAlwaysHidden"
-            tools:ignore="MissingClass" />
+            tools:ignore="MissingClass,LockedOrientationActivity" />
         <activity android:name="lifelibs.com.google.android.gms.common.api.GoogleApiActivity"
             android:enabled="@bool/campus_life_enabled" android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:process=":life"

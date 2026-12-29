@@ -4,6 +4,7 @@ import com.aggapp.core.model.identityFormat
 import com.aggapp.core.model.acceptsIdentity
 import com.aggapp.core.model.IdentityCode
 import com.aggapp.core.model.Platform
+import com.aggapp.core.model.CodeType
 
 /** Only a binding timestamp and an opaque request number leave the UI.
  * Failed parcel synchronization by itself does not mean the account expired. */
@@ -52,4 +53,16 @@ internal fun readIdentityCode(platform: Platform, reply: Map<*, *>?, now: Long):
     val content = (reply["value"] as? String)?.takeIf { type.acceptsIdentity(it) } ?: return null
     val until = (reply["until"] as? Number)?.toLong()?.takeIf { it > now } ?: return null
     return IdentityCode(platform, type, content, until)
+}
+
+/**
+ * The original MaShangQu identity page rendered a printable platform payload
+ * as CODE128 even when the transport described it as a QR payload. Keep the
+ * network model truthful (Taobao remains QR), and only provide this legacy
+ * display form for the UI. Non-printable values must stay QR-only because
+ * Code128 cannot represent them safely.
+ */
+internal fun legacyBarcodeFor(code: IdentityCode): IdentityCode? {
+    if (code.type != CodeType.QR || !code.content.all { it in ' '..'~' }) return null
+    return code.copy(type = CodeType.BARCODE)
 }

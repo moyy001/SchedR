@@ -278,6 +278,10 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                                 Spacer(Modifier.height(16.dp))
 
                                 val qr = code.type == CodeType.QR
+                                // Taobao/Cainiao returns a QR payload. The original
+                                // app also exposed that same payload as CODE128, so
+                                // keep the QR and add the compatible barcode below it.
+                                val legacyBarcode = legacyBarcodeFor(code)
                                 IdentityImage(
                                     code = code,
                                     modifier = if (qr) {
@@ -286,7 +290,20 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                                         Modifier.fillMaxWidth().aspectRatio(10f / 3f)
                                     },
                                 )
-                                if (!qr) {
+                                if (legacyBarcode != null) {
+                                    Spacer(Modifier.height(12.dp))
+                                    Text(
+                                        "条形码",
+                                        fontSize = 12.sp,
+                                        color = com.schedule.rachelding.ui.theme.cds.CdsText.secondary,
+                                    )
+                                    Spacer(Modifier.height(5.dp))
+                                    IdentityImage(
+                                        code = legacyBarcode,
+                                        modifier = Modifier.fillMaxWidth().aspectRatio(10f / 3f),
+                                    )
+                                }
+                                if (!qr || legacyBarcode != null) {
                                     Spacer(Modifier.height(16.dp))
                                     Text(
                                         code.content,
@@ -388,16 +405,17 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                             fontWeight = FontWeight.Bold,
                         )
                         if (code != null) {
+                            val displayCode = legacyBarcodeFor(code) ?: code
                             IdentityImage(
-                                code = code,
+                                code = displayCode,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
                                     .padding(horizontal = 24.dp, vertical = 4.dp),
                             )
-                            if (code.type == CodeType.BARCODE) {
+                            if (displayCode.type == CodeType.BARCODE) {
                                 Text(
-                                    code.content,
+                                    displayCode.content,
                                     fontSize = 13.sp,
                                     letterSpacing = 2.sp,
                                     color = Color.White,
@@ -429,6 +447,7 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
     // ===== 全屏身份码：二维码保持正方形，条形码沿屏幕长边显示 =====
     if (fullscreen && state.codes[state.selected] != null) {
         val code = state.codes[state.selected]
+        val displayCode = code?.let { legacyBarcodeFor(it) ?: it }
         // 全屏期间最大亮度，退出时恢复原亮度。
         val context = LocalContext.current
         val activity = remember(context) { context.findActivity() }
@@ -460,14 +479,14 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                     .pointerInput(Unit) { detectTapGestures(onTap = { fullscreen = false }) },
                 contentAlignment = Alignment.Center,
             ) {
-                if (code != null && code.type == CodeType.QR) {
+                if (displayCode != null && displayCode.type == CodeType.QR) {
                     // Keep the square upright and its white quiet zone unobstructed.
                     IdentityImage(
-                        code = code,
+                        code = displayCode,
                         enlarged = true,
                         modifier = Modifier.fillMaxSize().padding(16.dp),
                     )
-                } else if (code != null) {
+                } else if (displayCode != null) {
                     androidx.compose.foundation.layout.BoxWithConstraints(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
@@ -482,12 +501,12 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             IdentityImage(
-                                code = code,
+                                code = displayCode,
                                 enlarged = true,
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                             )
                             Text(
-                                code.content,
+                                displayCode.content,
                                 color = Color(0xFF1A1B23),
                                 fontSize = 13.sp,
                                 fontFamily = FontFamily.Monospace,

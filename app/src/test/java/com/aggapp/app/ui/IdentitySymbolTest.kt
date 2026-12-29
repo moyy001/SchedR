@@ -55,6 +55,25 @@ class IdentitySymbolTest {
         }
     }
 
+    @Test fun taobaoQrPayloadAlsoRendersAsLegacyCode128WithoutChangingSourceCode() {
+        val source = IdentityCode(Platform.TAOBAO, CodeType.QR, "qa-payload-legacy-123", 9000L)
+        val barcode = requireNotNull(legacyBarcodeFor(source))
+        assertEquals(CodeType.BARCODE, barcode.type)
+        assertEquals(source.content, barcode.content)
+        assertEquals(source.expireAt, barcode.expireAt)
+
+        val matrix = identityMatrix(barcode.type, barcode.content, 1000, 300)
+        val result = Code128Reader().decode(bitmap(matrix))
+        assertEquals(BarcodeFormat.CODE_128, result.barcodeFormat)
+        assertEquals(source.content, result.text)
+    }
+
+    @Test fun legacyBarcodeRejectsQrPayloadsThatCode128CannotRepresent() {
+        assertNull(legacyBarcodeFor(IdentityCode(Platform.TAOBAO, CodeType.QR, "中文", 9000L)))
+        assertNull(legacyBarcodeFor(IdentityCode(Platform.TAOBAO, CodeType.QR, "line\nfeed", 9000L)))
+        assertNull(legacyBarcodeFor(IdentityCode(Platform.TAOBAO, CodeType.BARCODE, "already-barcode", 9000L)))
+    }
+
     @Test fun qrStaysSquareAndReadableInTheCardGridAndFullscreen() {
         for ((w, h) in listOf(768 to 768, 720 to 464, 1280 to 1280)) {
             for (value in listOf("qa-payload-B", "校园测试-01", "A".repeat(128))) {

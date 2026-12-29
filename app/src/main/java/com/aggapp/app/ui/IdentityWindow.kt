@@ -59,8 +59,8 @@ internal fun readIdentityCode(platform: Platform, reply: Map<*, *>?, now: Long):
  * The original MaShangQu identity page rendered a printable platform payload
  * as CODE128 even when the transport described it as a QR payload. Keep the
  * network model truthful (Taobao remains QR), and only provide this legacy
- * display form for the UI. Non-printable values must stay QR-only because
- * Code128 cannot represent them safely.
+ * display form for the UI. Non-printable values return null because the
+ * barcode-only page must not silently fall back to a QR symbol.
  */
 internal fun legacyBarcodeFor(code: IdentityCode): IdentityCode? {
     if (code.type != CodeType.QR || !code.content.all { it in ' '..'~' }) return null

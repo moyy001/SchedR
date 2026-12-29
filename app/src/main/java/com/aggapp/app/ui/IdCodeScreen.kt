@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -277,41 +276,32 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                                 }
                                 Spacer(Modifier.height(16.dp))
 
-                                val qr = code.type == CodeType.QR
-                                // Taobao/Cainiao returns a QR payload. The original
-                                // app also exposed that same payload as CODE128, so
-                                // keep the QR and add the compatible barcode below it.
-                                val legacyBarcode = legacyBarcodeFor(code)
-                                IdentityImage(
-                                    code = code,
-                                    modifier = if (qr) {
-                                        Modifier.widthIn(max = 284.dp).fillMaxWidth().aspectRatio(1f)
-                                    } else {
-                                        Modifier.fillMaxWidth().aspectRatio(10f / 3f)
-                                    },
-                                )
-                                if (legacyBarcode != null) {
-                                    Spacer(Modifier.height(12.dp))
-                                    Text(
-                                        "条形码",
-                                        fontSize = 12.sp,
-                                        color = com.schedule.rachelding.ui.theme.cds.CdsText.secondary,
-                                    )
-                                    Spacer(Modifier.height(5.dp))
+                                // 淘宝接口仍返回 QR 类型，但身份码页只保留原版的
+                                // CODE128 条形码展示，不再绘制二维码。
+                                val displayCode = if (code.type == CodeType.QR) {
+                                    legacyBarcodeFor(code)
+                                } else {
+                                    code
+                                }
+                                if (displayCode != null) {
                                     IdentityImage(
-                                        code = legacyBarcode,
+                                        code = displayCode,
                                         modifier = Modifier.fillMaxWidth().aspectRatio(10f / 3f),
                                     )
-                                }
-                                if (!qr || legacyBarcode != null) {
                                     Spacer(Modifier.height(16.dp))
                                     Text(
-                                        code.content,
+                                        displayCode.content,
                                         fontSize = 20.sp,
                                         letterSpacing = 3.sp,
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
                                         color = Color(0xFF1A1B23),
+                                    )
+                                } else {
+                                    Text(
+                                        "当前身份码无法转换为条形码，请刷新",
+                                        fontSize = 13.sp,
+                                        color = com.schedule.rachelding.ui.theme.cds.CdsText.secondary,
                                     )
                                 }
                                 Spacer(Modifier.height(12.dp))
@@ -389,7 +379,7 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                 if (state.loading) {
                     CircularProgressIndicator(Modifier.padding(12.dp), color = Color.White)
                 }
-                // Leave as much room as possible for active accounts, especially square QR codes.
+                // All active platforms use the same barcode-only presentation here.
                 platforms.filter { it in state.codes || it in state.pending || it in state.issues }.forEach { p ->
                     val code = state.codes[p]
                     Column(
@@ -405,15 +395,19 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                             fontWeight = FontWeight.Bold,
                         )
                         if (code != null) {
-                            val displayCode = legacyBarcodeFor(code) ?: code
-                            IdentityImage(
-                                code = displayCode,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 24.dp, vertical = 4.dp),
-                            )
-                            if (displayCode.type == CodeType.BARCODE) {
+                            val displayCode = if (code.type == CodeType.QR) {
+                                legacyBarcodeFor(code)
+                            } else {
+                                code
+                            }
+                            if (displayCode != null) {
+                                IdentityImage(
+                                    code = displayCode,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 24.dp, vertical = 4.dp),
+                                )
                                 Text(
                                     displayCode.content,
                                     fontSize = 13.sp,
@@ -422,6 +416,10 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                                     fontFamily = FontFamily.Monospace,
                                     maxLines = 1,
                                 )
+                            } else {
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                    Text("无法转换为条形码", fontSize = 13.sp, color = Color.Gray)
+                                }
                             }
                         } else {
                             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -444,10 +442,10 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
         }
     }
 
-    // ===== 全屏身份码：二维码保持正方形，条形码沿屏幕长边显示 =====
+    // ===== 全屏身份码：仅显示条形码 =====
     if (fullscreen && state.codes[state.selected] != null) {
         val code = state.codes[state.selected]
-        val displayCode = code?.let { legacyBarcodeFor(it) ?: it }
+        val displayCode = code?.let { if (it.type == CodeType.QR) legacyBarcodeFor(it) else it }
         // 全屏期间最大亮度，退出时恢复原亮度。
         val context = LocalContext.current
         val activity = remember(context) { context.findActivity() }
@@ -479,14 +477,7 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                     .pointerInput(Unit) { detectTapGestures(onTap = { fullscreen = false }) },
                 contentAlignment = Alignment.Center,
             ) {
-                if (displayCode != null && displayCode.type == CodeType.QR) {
-                    // Keep the square upright and its white quiet zone unobstructed.
-                    IdentityImage(
-                        code = displayCode,
-                        enlarged = true,
-                        modifier = Modifier.fillMaxSize().padding(16.dp),
-                    )
-                } else if (displayCode != null) {
+                if (displayCode != null) {
                     androidx.compose.foundation.layout.BoxWithConstraints(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
@@ -515,6 +506,12 @@ fun IdCodeScreen(vm: MainViewModel, onManage: (Platform) -> Unit) {
                             )
                         }
                     }
+                } else {
+                    Text(
+                        "当前身份码无法转换为条形码，请刷新",
+                        color = Color(0xFF1A1B23),
+                        fontSize = 15.sp,
+                    )
                 }
             }
         }

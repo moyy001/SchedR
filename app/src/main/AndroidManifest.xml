@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <!-- SMS reading is optional; do not make tablets/Wi-Fi devices incompatible. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <!-- 快递模块：从短信里提取取件码（用户主动点「读取短信」时才读，仅存本机） -->
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

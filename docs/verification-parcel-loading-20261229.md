@@ -18,7 +18,9 @@ Change: bound connector auth/cancel waits and force a final native snapshot read
 - `JAVA_HOME=D:\diannao\https\_re_tools\jdk\jdk-25.0.5+8 ./gradlew :app:testPreviewUnitTest --tests com.aggapp.app.ui.OrderBoardTest --tests com.aggapp.app.ui.SharedIdentityTest` -> exit 1; Gradle 8.14.3 distribution download timed out at downloads.gradle.org.
 - `git commit -m "fix(parcel): always settle sync loading state"` -> exit 0; commit 6f01384.
 - `git commit -m "test(parcel): cover loading snapshot transition"` -> exit 0; commit 796c5ba.
+- `git push origin main` (D:\xmu\SchedR-Pro) -> exit 1; GitHub `github.com:443` connection failed after 21133 ms.
 
 ## Read-back
 recordFirstLine=# Parcel loading verification
+
 

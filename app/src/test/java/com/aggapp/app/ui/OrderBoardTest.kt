@@ -123,6 +123,18 @@ class OrderBoardTest {
         assertFalse(notice.contains("sensitive"))
     }
 
+    @Test fun syncingSnapshotClearsLoadingOnlyAfterACompletedSnapshot() {
+        val syncing = ExpressUiState().withParcly(
+            parseParcelState(mapOf("syncing" to true)),
+        )
+        assertTrue(syncing.loading)
+
+        val completed = ExpressUiState().withParcly(
+            parseParcelState(mapOf("syncing" to false)),
+        )
+        assertFalse(completed.loading)
+    }
+
     @Test fun backgroundEligibilityAndTransientRetriesAreBounded() {
         assertEquals(15L, PICKUP_PERIOD_MINUTES)
         assertFalse(PickupReminderWorker.eligible(false,listOf(Binding.OK)))

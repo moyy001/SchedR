@@ -87,6 +87,8 @@ internal fun LicensesPage(model: ProfileInfoViewModel) {
 
 @Composable
 internal fun CourseManagement(state: MainUiState, model: MainViewModel) {
+    val pick = com.schedule.rachelding.ui.schedule.rememberCourseImporter(state.settings, model)
+    com.schedule.rachelding.ui.schedule.ImportOptions(pick)
     val custom = state.settings.customCourses.sortedWith(compareBy({ it.dayOfWeek }, { it.startPeriod }))
     val hidden = state.settings.hiddenCourses
     var pendingEdit by remember { mutableStateOf<com.schedule.rachelding.data.model.CustomCourse?>(null) }

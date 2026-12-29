@@ -30,8 +30,12 @@ internal object ClassNotice {
         val untilMs: Long = 0,
         val progress: Float? = null,
         val alertDue: Boolean = false,
+        val lessonName: String = "",
+        val nextBellStartsClass: Boolean = false,
     ) {
         val live get() = kind == Kind.BEFORE || kind == Kind.ONGOING
+        // alertDue marks the first minute of either edge; only the pre-class edge may ring.
+        val shouldRing get() = kind == Kind.BEFORE && alertDue
     }
 
     // Real alert boundaries are separate from the optional minute-by-minute UI ticks.
@@ -46,8 +50,10 @@ internal object ClassNotice {
         val nextAtMs: Long?,
         val wakeAtMs: List<Long> = emptyList(),
         val phaseAtMs: List<Long> = emptyList(),
+        val briefAtMs: Long? = null,
+        val brief: CampusBrief? = null,
     ) {
-        val refreshAtMs get() = nextAtMs?.takeUnless { it in wakeAtMs || it in phaseAtMs }
+        val refreshAtMs get() = nextAtMs?.takeUnless { it in wakeAtMs || it in phaseAtMs || it == briefAtMs }
     }
 
     private data class Lesson(
@@ -57,6 +63,7 @@ internal object ClassNotice {
         val endMs: Long,
         val windowMs: Long,
         val key: String,
+        val change: String?,
     ) {
         val place get() = course.place.trim().ifEmpty { "教室待定" }
     }
@@ -86,14 +93,26 @@ internal object ClassNotice {
             for (offset in start..end) {
                 val date = today.plusDays(offset.toLong())
                 val times = settings.periodTimes(date)
+                var previousEnd = Long.MIN_VALUE
+                var previousRoom = ""
                 for (course in settings.coursesOn(date, adjustments)) {
                     val startTime = date.atTime(course.startClock(times) ?: continue)
                     val startMs = startTime.ms()
                     val endMs = date.atTime(course.endClock(times) ?: continue).ms()
-                    if (endMs <= clock || endMs <= startMs) continue
+                    if (endMs <= startMs) continue
+                    // An earlier class occupies its entire block. Even if it was dismissed
+                    // or live progress was turned off, do not sound another bell during it.
+                    val window = minOf(startMs, maxOf(startMs - advanceMs, previousEnd))
+                    val change = if (previousEnd in (startMs - 45 * 60_000L)..startMs)
+                        roomChange(previousRoom, course.place) else null
+                    if (endMs > previousEnd) {
+                        previousEnd = endMs
+                        previousRoom = course.place
+                    }
+                    if (endMs <= clock) continue
                     val key = "$date|${course.stableKey}|$startMs"
                     if (key in dismissed) continue
-                    yield(Lesson(course, startTime, startMs, endMs, startMs - advanceMs, key))
+                    yield(Lesson(course, startTime, startMs, endMs, window, key, change))
                 }
             }
         }
@@ -128,7 +147,7 @@ internal object ClassNotice {
         fun scheduled(state: State?, nextAt: Long, liveLesson: Lesson? = null): Plan {
             val wake = buildList {
                 upcoming.forEach { lesson ->
-                    if (before && lesson.windowMs > clock) add(lesson.windowMs)
+                    if (before && lesson.windowMs < lesson.startMs && lesson.windowMs > clock) add(lesson.windowMs)
                     if (during && lesson.startMs > clock) add(lesson.startMs)
                 }
             }.distinct().sorted().take(MAX_WAKE_ALARMS)
@@ -148,7 +167,8 @@ internal object ClassNotice {
             val number = phase?.number ?: 1
             val count = phase?.count ?: 1
             val label = if (count == 1) "上课中" else "第 $number/$count 节"
-            val detail = if (intermission) "还有 $left 分钟上第 $number 节"
+            val detail = if (intermission)
+                "下一节继续本课 · ${roomChange(current.course.place, current.course.place)} · 还有 $left 分钟上第 $number 节"
                 else "$label · 还有 $left 分钟本节下课"
             val progress = ((clock - current.startMs).toFloat() / (current.endMs - current.startMs)).coerceIn(0f, 1f)
             return scheduled(
@@ -157,6 +177,7 @@ internal object ClassNotice {
                     (if (intermission) "课间休息" else "正在上课") + " · " + current.course.name,
                     "${current.place} · $detail", current.key, current.startMs, current.endMs, left,
                     if (intermission) "课间" else label, deadline, progress, inAlertMinute(current.startMs),
+                    lessonName = current.course.name, nextBellStartsClass = intermission,
                 ),
                 tick(deadline), current,
             )
@@ -167,10 +188,12 @@ internal object ClassNotice {
             return scheduled(
                 State(
                     Kind.BEFORE, "即将上课 · ${future.course.name}",
-                    "${future.start.toLocalTime()} · ${future.place} · 还有 $left 分钟",
+                    listOfNotNull(future.start.toLocalTime().toString(), future.place,
+                        future.change, "还有 $left 分钟").joinToString(" · "),
                     future.key, future.startMs, future.endMs, left, "${left}分后", future.startMs,
-                    ((clock - future.windowMs).toFloat() / advanceMs).coerceIn(0f, 1f),
+                    ((clock - future.windowMs).toFloat() / (future.startMs - future.windowMs)).coerceIn(0f, 1f),
                     inAlertMinute(future.windowMs),
+                    lessonName = future.course.name, nextBellStartsClass = true,
                 ),
                 tick(future.startMs), future,
             )
@@ -193,7 +216,8 @@ internal object ClassNotice {
         val state = State(
             if (sameDay) Kind.NEXT else Kind.IDLE,
             if (sameDay) "下一节 · ${next.course.name}" else "今天没有课了",
-            (if (sameDay) "" else "明天 · ${next.course.name} · ") + "${next.start.toLocalTime()} · ${next.place}",
+            (if (sameDay) "" else "明天 · ${next.course.name} · ") +
+                listOfNotNull(next.start.toLocalTime().toString(), next.place, next.change).joinToString(" · "),
             next.key, next.startMs, next.endMs, remaining(next.startMs),
         )
         return scheduled(state, minOf(event, midnight))

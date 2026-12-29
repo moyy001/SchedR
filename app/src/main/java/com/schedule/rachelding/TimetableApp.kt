@@ -22,6 +22,9 @@ class TimetableApp : Application() {
         container = AppContainer(this)
         com.aggapp.app.MsqBootstrap.install(this)
         CoroutineScope(Dispatchers.IO).launch {
+            runCatching { com.schedule.rachelding.ui.agenda.StudyAgendaStore.restore(this@TimetableApp) }
+        }
+        CoroutineScope(Dispatchers.IO).launch {
             // Do not clear the shared WebView, course notes, or tenants of other services.
             val migrations = getSharedPreferences("campus_upgrades", MODE_PRIVATE)
             if (!migrations.getBoolean("retire_legacy_poll", false)) runCatching {

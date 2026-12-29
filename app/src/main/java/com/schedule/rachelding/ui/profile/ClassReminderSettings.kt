@@ -183,7 +183,7 @@ internal fun ClassReminderSettings(viewModel: MainViewModel) {
                     )
                 }
             }
-            SettingsHint("课前窗口与上课中按分钟推进度；同一次课只在进入课前窗口、上课时刻各响一次，其余更新静音。点通知上的「知道了」可关掉这一次。")
+            SettingsHint("课前窗口与上课中按分钟推进度；同一次课只在课前提醒，上课中静音更新。点通知上的「知道了」可关掉这一次。")
         }
     }
 

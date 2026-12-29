@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 import com.schedule.rachelding.MainActivity
 import com.schedule.rachelding.data.local.CourseAdjustmentStore
 import com.schedule.rachelding.data.local.SettingsStore
+import com.schedule.rachelding.ui.learning.AfterSchool
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,7 +41,7 @@ internal fun isLiveCardDismissal(action: String?, boundaryMs: Long, nowMs: Long)
  *   · 内容仍由 [ClassNotice.compute] 算（数据口径不变），样式走 [ClassLiveUpdates]
  *     （Android 16+ 灵动岛/实况；否则常驻进度通知）。
  *
- * 响铃震动：「课前窗口」第一次进入响一次，「上课中」第一次进入响一次（都受各自开关控制）；
+ * 响铃震动：只在课前窗口开始时响一次；上课、课间、放学与休息提示均静音。
  * 同一阶段的后续每分钟更新静音（silentUpdate）。点「知道了」按 occurrenceKey 记忆（留 24 条），
  * 这一次课不再提醒。
  */
@@ -58,6 +59,8 @@ object ClassLiveScheduler {
     private const val RC_ALARM = 8411
     private const val RC_REFRESH = 8418
     private const val RC_PHASE = 8450
+    private const val RC_BRIEF = 8455
+    private const val ID_BRIEF = 8471
     internal const val ACTION_REFRESH = "com.schedule.rachelding.CLASS_LIVE_REFRESH"
     private const val RC_DISMISS_BASE = 8420
     private const val COLOR_NORMAL = 0xFF174B8E.toInt()
@@ -144,7 +147,7 @@ object ClassLiveScheduler {
         val dismissed = store.dismissedKeys()
         val nowMs = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
-        val plan = ClassNotice.plan(
+        val plan = smartClassPlan(
             LocalDateTime.ofInstant(Instant.ofEpochMilli(nowMs), zone), settings,
             CourseAdjustmentStore(app).load(), dismissed, zone,
         )
@@ -154,6 +157,15 @@ object ClassLiveScheduler {
         // must not prevent tomorrow's reminder. Same operation replaces its old alarm.
         arm(app, plan, nowMs, fromWorker)
         val quietAfterDismiss = store.consumeJustDismissed()
+        // The one-shot summary must neither replace the lesson nor stop its cleanup
+        // if a local account store is unavailable.
+        val brief = plan.brief
+        if (brief != null) {
+            runCatching { showBrief(app, brief) }
+                .onFailure { android.util.Log.w("ClassLive", "Daily summary unavailable") }
+        } else {
+            ClassLiveUpdates.cancel(app, ID_BRIEF)
+        }
 
         if (state == null) {
             ClassLiveUpdates.cancel(app, NOTIFICATION_ID)
@@ -165,7 +177,7 @@ object ClassLiveScheduler {
 
         if (live) {
             val alertKey = "${state.occurrenceKey}|${state.kind.name}"
-            val silent = !state.alertDue || store.wasAlerted(alertKey)
+            val silent = !state.shouldRing || store.wasAlerted(alertKey)
             val warn = state.remainingMinutes in 0..5
             // 倒计时目标跟着小节走：课前=上课时刻；某节中=本节结束；课间=下一节开始
             val countdownTarget = if (state.kind == ClassNotice.Kind.BEFORE) state.startAtMs
@@ -181,6 +193,8 @@ object ClassLiveScheduler {
                 body = state.body,
                 subText = sub,
                 shortChipText = state.shortText,
+                lessonName = state.lessonName,
+                nextBellStartsClass = state.nextBellStartsClass,
                 progress = state.progress?.let { (it * 100f).toInt().coerceIn(0, 100) },
                 accentColor = if (warn) COLOR_WARN else COLOR_NORMAL,
                 countdownTargetMs = countdownTarget,
@@ -196,7 +210,7 @@ object ClassLiveScheduler {
                 store.markAlerted(alertKey)
             }
         } else if (!quietAfterDismiss) {
-            // NEXT / IDLE：保留「下一节」「今天没有课了」的静默常驻（低优先级通道，不响不震）。
+            // 仅在短课间保留下一节提示；午休及夜间不挂常驻卡片。
             val payload = ClassLiveUpdates.Payload(
                 channelId = ClassLiveUpdates.CHANNEL_STANDBY,
                 title = state.title,
@@ -215,6 +229,29 @@ object ClassLiveScheduler {
             ClassLiveUpdates.cancel(app, NOTIFICATION_ID)
         }
 
+    }
+
+    // Called under the same mutex for alarms, workers, screen-on and foreground refreshes.
+    private suspend fun showBrief(app: Context, brief: CampusBrief) {
+        val prefs = app.getSharedPreferences("class_live_state", Context.MODE_PRIVATE)
+        val key = "brief_" + brief.type.name
+        val last = prefs.getLong(key, Long.MIN_VALUE)
+        if (!brief.eligible(System.currentTimeMillis(), last)) return
+        if (brief.type == CampusBrief.Type.AFTER_SCHOOL) {
+            // A cold receiver can arrive before the first Activity populates entries.
+            com.schedule.rachelding.ui.agenda.StudyAgendaStore.restore(app)
+        }
+        val body = brief.body { AfterSchool.summary(app) } ?: return
+        val payload = ClassLiveUpdates.Payload(
+            channelId = ClassLiveUpdates.CHANNEL_STANDBY,
+            title = brief.title, body = body, subText = "校园提醒",
+            accentColor = COLOR_NORMAL, expiresAtMs = brief.expires,
+            silentUpdate = true, live = false, contentIntent = contentIntent(app),
+            oneShot = true,
+        )
+        if (ClassLiveUpdates.post(app, ID_BRIEF, payload)) {
+            prefs.edit().putLong(key, brief.day.toEpochDay()).commit()
+        }
     }
 
     private fun arm(app: Context, plan: ClassNotice.Plan, nowMs: Long, fromWorker: Long? = null) {
@@ -240,6 +277,10 @@ object ClassLiveScheduler {
         ClassLiveAlarms.schedule(
             app, refreshIntent(app), refresh?.takeUnless { startup }?.coerceAtLeast(nowMs + 500L), wake = false,
         )
+        ClassLiveAlarms.schedule(
+            app, alarmIntent(app, RC_BRIEF),
+            plan.briefAtMs?.coerceAtLeast(nowMs + 500L), wake = true,
+        )
         watchPhase(app, plan)
     }
 
@@ -249,6 +290,7 @@ object ClassLiveScheduler {
         arm(app, ClassNotice.Plan(null, null), System.currentTimeMillis())
         ClassLiveUpdates.cancel(app, NOTIFICATION_ID)
         ClassLiveUpdates.cancel(app, NOTIFICATION_ID_TEST)
+        ClassLiveUpdates.cancel(app, ID_BRIEF)
     }
 
     /** 通知上的「知道了」/自定义测试通知的关闭。 */

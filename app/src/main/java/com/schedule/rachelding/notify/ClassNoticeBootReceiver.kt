@@ -37,6 +37,8 @@ class ClassNoticeBootReceiver : BroadcastReceiver() {
                             }
                         }
                         runCatching { ClassLiveScheduler.syncNow(app) }
+                        runCatching { com.schedule.rachelding.ui.agenda.StudyAgendaStore.restore(app) }
+                        runCatching { com.schedule.rachelding.ui.laundry.LaundryReminders.recover(app) }
                     } catch (_: Throwable) {
                     } finally {
                         pending.finish()

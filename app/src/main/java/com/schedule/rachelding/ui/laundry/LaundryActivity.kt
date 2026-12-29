@@ -17,6 +17,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,7 +40,13 @@ class LaundryActivity : ComponentActivity() {
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         val pending = model.pending
         model.pending = null
-        if (ok && pending != null) save(pending) else explainPermission()
+        val vacancy = model.pendingVacancy
+        model.pendingVacancy = null
+        when {
+            !ok -> explainPermission()
+            pending != null -> save(pending)
+            vacancy != null -> subscribe(vacancy.first, vacancy.second)
+        }
     }
 
     private fun feedback(text: String) {
@@ -47,7 +55,7 @@ class LaundryActivity : ComponentActivity() {
 
     private fun explainPermission() {
         model.requestSettings = true
-        feedback("未设置提醒，请先允许「洗烘结束提醒」通知")
+        feedback("未设置提醒，请先允许「洗烘提醒」通知")
     }
 
     private fun save(watch: LaundryWatch) {
@@ -64,6 +72,34 @@ class LaundryActivity : ComponentActivity() {
         val watch = LaundryWatch.from(kind, machine, System.currentTimeMillis())
             ?: return feedback("预计时间已到，请刷新确认")
         if (LaundryReminders.allowed(this)) return save(watch)
+        request(watch, null)
+    }
+
+    private fun subscribe(kind: Appliance, building: String) {
+        if (!LaundryReminders.allowed(this)) return request(null, kind to building)
+        val data = model.state.value.stock[kind] ?: return feedback("请刷新后重试")
+        model.requestSettings = false
+        lifecycleScope.launch {
+            if (LaundryVacancies.subscribe(application, kind, building, data)) {
+                feedback("已订阅$building${kind.label} · 首次空闲或 2 小时后结束")
+            } else feedback("请刷新并确认本楼仍无空闲设备")
+        }
+    }
+
+    private fun unsubscribe(item: VacancyWatch) {
+        lifecycleScope.launch {
+            if (LaundryVacancies.cancel(application, item)) feedback("已取消空闲提醒")
+            else feedback("取消失败，请重试")
+        }
+    }
+
+    private fun configure(options: LaundryOptions) {
+        lifecycleScope.launch {
+            if (!LaundryReminders.configure(application, options)) feedback("保存失败，请重试")
+        }
+    }
+
+    private fun request(watch: LaundryWatch?, vacancy: Pair<Appliance, String>?) {
         if (model.requestSettings) {
             val app = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
@@ -77,6 +113,7 @@ class LaundryActivity : ComponentActivity() {
         } else if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             model.pending = watch
+            model.pendingVacancy = vacancy
             permission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else explainPermission()
     }
@@ -89,6 +126,7 @@ class LaundryActivity : ComponentActivity() {
     }
 
     private fun handleReminder(intent: Intent) {
+        model.showReminders = intent.getBooleanExtra("reminders", false)
         val building = intent.getStringExtra("building") ?: return
         val type = Appliance.entries.find { it.code == intent.getStringExtra("type") } ?: return
         model.openReminder(type, building)
@@ -108,7 +146,12 @@ class LaundryActivity : ComponentActivity() {
             TimetableTheme {
                 val state by model.state.collectAsStateWithLifecycle()
                 val watches by LaundryReminders.watches.collectAsStateWithLifecycle()
+                val vacancies by LaundryVacancies.active.collectAsStateWithLifecycle()
+                val options by LaundryReminders.options.collectAsStateWithLifecycle()
                 LaundryPage(
+                    vacancies = vacancies, subscribe = ::subscribe, unsubscribe = ::unsubscribe,
+                    options = options, configure = ::configure,
+                    showWatches = model.showReminders, show = { model.showReminders = it },
                     watches = watches, follow = ::follow, cancel = ::cancel,
                     state = state, back = { finish() }, refresh = { model.refresh() },
                     chooseType = model::chooseType, chooseBuilding = model::chooseBuilding,
@@ -119,12 +162,18 @@ class LaundryActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 launch { LaundryReminders.restore(application) }
+                launch { LaundryVacancies.restore(application) }
                 while (isActive) delay(model.refresh(automatic = true))
             }
         }
     }
 
     companion object {
+        fun openReminders(context: Context) {
+            context.startActivity(Intent(context, LaundryActivity::class.java)
+                .putExtra("reminders", true))
+        }
+
         fun open(context: Context) {
             context.startActivity(Intent(context, LaundryActivity::class.java))
         }
@@ -137,6 +186,7 @@ internal class LaundryViewModel(application: Application) : AndroidViewModel(app
     private val api = LaundryApi()
     private val mutable = MutableStateFlow(
         LaundryState(
+            type = preferences.appliance(),
             selected = preferences.getString("last", null) ?: CampusLaundry.DEFAULT_BUILDING,
             pinned = preferences.getString("pin", null),
             loading = true,
@@ -146,6 +196,8 @@ internal class LaundryViewModel(application: Application) : AndroidViewModel(app
     private var inFlight = false
     private var lastStart: Long? = null
 
+    var showReminders by mutableStateOf(false)
+    var pendingVacancy: Pair<Appliance, String>? = null
     var pending: LaundryWatch? = null
     var requestSettings = false
 
@@ -175,12 +227,17 @@ internal class LaundryViewModel(application: Application) : AndroidViewModel(app
     }
 
     fun chooseType(value: Appliance) {
+        val building = state.value.selected
+        preferences.edit().apply {
+            putString("type", value.code)
+            if (building != null && building in state.value.buildings) putString("last", building)
+        }.apply()
         mutable.update { if (it.type == value) it else it.copy(type = value, filter = null) }
     }
 
     fun chooseBuilding(value: String) {
         if (value !in state.value.buildings) return
-        preferences.edit().putString("last", value).apply()
+        preferences.edit().putString("last", value).putString("type", state.value.type.code).apply()
         mutable.update { it.copy(selected = value, filter = null) }
     }
 
@@ -189,7 +246,8 @@ internal class LaundryViewModel(application: Application) : AndroidViewModel(app
         val selected = current.selected ?: return
         if (selected !in current.buildings) return
         val next = selected.takeUnless { it == current.pinned }
-        preferences.edit().putString("pin", next).putString("last", selected).apply()
+        preferences.edit().putString("pin", next).putString("last", selected)
+            .putString("type", current.type.code).apply()
         mutable.update { it.copy(pinned = next) }
     }
 

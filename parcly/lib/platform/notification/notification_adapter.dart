@@ -339,12 +339,21 @@ class NotificationAdapter {
     String channelName = '快递通知',
     String channelDescription = '包裹到达提醒',
   }) async {
+    var quiet = true;
+    try {
+      quiet = await _campus.invokeMethod<bool>('campusQuiet')
+              .timeout(const Duration(seconds: 3)) ?? true;
+    } catch (_) {
+      // A cold or unavailable host should never ring during a class.
+    }
     final android = AndroidNotificationDetails(
-      channelId,
-      channelName,
+      quiet ? '${channelId}_quiet' : channelId,
+      quiet ? '$channelName · 静音' : channelName,
       channelDescription: channelDescription,
-      importance: Importance.high,
-      priority: Priority.high,
+      playSound: !quiet,
+      enableVibration: !quiet,
+      importance: quiet ? Importance.low : Importance.high,
+      priority: quiet ? Priority.low : Priority.high,
       icon: 'ic_stat_parcel',
     );
     final details = NotificationDetails(android: android);

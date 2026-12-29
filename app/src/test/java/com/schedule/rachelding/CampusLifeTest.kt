@@ -8,9 +8,11 @@ import com.schedule.rachelding.notify.ClassNotice
 import com.schedule.rachelding.ui.agenda.*
 import com.schedule.rachelding.ui.schedule.fittedRowHeight
 import com.schedule.rachelding.ui.schedule.CourseDetailFit
+import com.schedule.rachelding.ui.schedule.teacherInk
 import com.schedule.rachelding.ui.schedule.courseDetailInk
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.compositeOver
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.serialization.encodeToString
@@ -194,6 +196,23 @@ class CampusLifeTest {
         for (size in CourseDetailFit.entries) {
             assertTrue(size.minimum >= 9.5f && size.minimum <= size.preferred)
             assertTrue(size.leading >= size.preferred + 2f)
+        }
+    }
+
+    @Test fun teacherAndRoomKeepContrastOnCourseFooters() {
+        fun contrast(a: Color, b: Color): Float =
+            (maxOf(a.luminance(), b.luminance()) + .05f) / (minOf(a.luminance(), b.luminance()) + .05f)
+        for (hue in 0 until 360 step 5) for (dark in listOf(false, true)) {
+            val body = if (dark) Color.hsl(hue.toFloat(), .58f, .78f)
+                else Color.hsl(hue.toFloat(), .62f, .25f)
+            val tile = if (dark) Color.hsl(hue.toFloat(), .52f, .21f)
+                else Color.hsl(hue.toFloat(), .78f, .92f)
+            val background = if (dark) Color(0xFF1D2435).copy(alpha = .30f).compositeOver(tile)
+                else Color.White.copy(alpha = .38f).compositeOver(tile)
+            val teacher = teacherInk(body).compositeOver(background)
+            val place = courseDetailInk(body, dark)
+            assertTrue(contrast(teacher, background) >= 4.5f)
+            assertTrue(contrast(place, background) > contrast(teacher, background))
         }
     }
 

@@ -11,7 +11,11 @@ import java.io.File
 data class QuickAppsConfig(val ids: List<String> = DEFAULT_IDS) {
     companion object {
         const val MAX = 8
-        val DEFAULT_IDS = listOf(QuickAppId.TIMETABLE, QuickAppId.CALENDAR, QuickAppId.EXPRESS, QuickAppId.LAUNDRY)
+        // The WFUHUB learning platform cannot be embedded without its proprietary
+        // native login/sync plugins. Do not expose a shortcut that only opens an
+        // external app; keep old persisted ids migratable by retaining the symbol
+        // below while excluding it from the available/default set.
+        val DEFAULT_IDS = listOf(QuickAppId.TIMETABLE, QuickAppId.CALENDAR, QuickAppId.EXPRESS)
         val AVAILABLE_IDS = QuickAppId.ALL.filterNot { it == QuickAppId.SCAN }
         fun sanitize(ids: List<String>): List<String> =
             ids.distinct().filter { it in AVAILABLE_IDS }.take(MAX).ifEmpty { DEFAULT_IDS }
@@ -22,6 +26,7 @@ object QuickAppId {
     const val TIMETABLE = "timetable"
     const val CALENDAR = "campus_calendar"
     const val EXPRESS = "express"
+    const val LEARNING = "learning"
     const val LAUNDRY = "laundry"
     const val IDENTITY = "identity"
     const val PROFILE = "profile"

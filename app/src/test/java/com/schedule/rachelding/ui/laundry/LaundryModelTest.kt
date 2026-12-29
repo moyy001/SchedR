@@ -12,7 +12,10 @@ class LaundryModelTest {
 
     @Test fun onlyOneSchoolEntryWithoutScannerAndSavedOrderIsKept() {
         assertEquals("洗烘状态", QuickAppId.label(QuickAppId.LAUNDRY))
-        assertEquals(1, QuickAppsConfig.DEFAULT_IDS.count { it == QuickAppId.LAUNDRY })
+        assertEquals(0, QuickAppsConfig.DEFAULT_IDS.count { it == QuickAppId.LAUNDRY })
+        assertEquals(QuickAppId.EXPRESS, QuickAppsConfig.DEFAULT_IDS.last())
+        val custom = listOf(QuickAppId.LAUNDRY, QuickAppId.EXPRESS)
+        assertEquals(custom, QuickAppsConfig.sanitize(custom))
         assertFalse(QuickAppId.SCAN in QuickAppsConfig.DEFAULT_IDS)
         val saved = listOf("profile", "identity")
         assertEquals(saved, QuickAppsConfig.sanitize(saved))

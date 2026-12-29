@@ -13,6 +13,7 @@ import com.schedule.rachelding.ui.theme.CardWhite
 import androidx.compose.foundation.layout.heightIn
 import com.schedule.rachelding.data.local.coursesOn
 import com.schedule.rachelding.data.local.manualCourses
+import com.schedule.rachelding.data.local.offWeekCards
 import com.schedule.rachelding.data.local.slots
 import com.schedule.rachelding.data.model.MANUAL_PERIODS
 import com.schedule.rachelding.data.model.classStarts
@@ -427,6 +428,8 @@ fun ScheduleScreen(
         }
     }
 
+    val pickTimetable = rememberCourseImporter(settings, viewModel)
+
     // ---- "+" 面板 ----
     if (showPlusSheet) {
         ModalBottomSheet(
@@ -435,13 +438,14 @@ fun ScheduleScreen(
             containerColor = SheetColor,
         ) {
             SyncSystemBarIcons()
-            Column(Modifier.padding(horizontal = CdsSpace.lg).padding(bottom = 28.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = CdsSpace.lg).padding(bottom = 28.dp)) {
                 Text("更多操作", fontSize = CdsType.title, fontWeight = FontWeight.SemiBold, color = InkDark)
                 Spacer(Modifier.height(CdsSpace.sm))
                 PlusAction(CdsIcons.Add, "添加课程") {
                     showPlusSheet = false
                     arrange = buildArrangeState(courses, settings.termWeeks, state.week, settings.maxPeriod)
                 }
+                ImportOptions(pickTimetable) { showPlusSheet = false }
                 PlusAction(CdsIcons.Search, "搜索课程") { showPlusSheet = false; showSearch = true }
                 PlusAction(CdsIcons.CalendarMonth, "切换学期 / 周次") { showPlusSheet = false; showWeekSheet = true }
                 PlusAction(CdsIcons.Schedule, "学校作息") { showPlusSheet = false; viewModel.openCalendar(selectedDate) }
@@ -751,6 +755,9 @@ private fun WeekAnimatedGrid(
                 Column(Modifier.fillMaxSize().verticalScroll(listScroll)) {
                     ScheduleGrid(
                         weekCourses = wc,
+                        display = settings.gridDisplay.normalized(),
+                        inactive = if (draft != null || dragCourse != null) emptyList()
+                            else remember(settings, week, wc) { settings.offWeekCards(week, wc) },
                         placeholderNotes = placeholderNotes,
                         weekStart = ws,
                         today = dow,

@@ -149,7 +149,7 @@ fun AgendaScreen(
     val life = mornings?.let { (current, tomorrow) ->
         schoolLife(plan, now, slots, current, tomorrow, wakeStatus.label)
     }
-    val foldHistory = life?.foldHistory == true
+    val foldHistory = life?.foldHistory == true && "focus" in settings.homeLayout.visible
     var showHistory by remember(today, foldHistory) { mutableStateOf(false) }
     if (campus && wakeDialog) WakeSettingsDialog(settings, viewModel) { wakeDialog = false }
     val timeRange = remember(slots) {
@@ -191,8 +191,8 @@ fun AgendaScreen(
     //   现在：正在上的课交给大卡，时间轴从它开始摘掉这一行，
     //   由 buildRows 已经插在下一节课前的「现在」分隔线接住位置，
     //   视觉上就是「大卡 = 此刻」，往下才是还没上的课。
-    val rows = remember(allRows, ongoing) {
-        if (ongoing == null) allRows
+    val rows = remember(allRows, ongoing, settings.homeLayout) {
+        if (ongoing == null || "focus" !in settings.homeLayout.visible) allRows
         else allRows.filterNot { it === ongoing }
     }
 
@@ -266,62 +266,80 @@ fun AgendaScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 132.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (preview != null) {
-                item(key = "weekPreview") {
-                    WeeklyPreviewCard(
-                        preview,
-                        onDetails = {
-                            consumePreview()
-                            dismissed = true
-                            viewModel.openCalendar(preview.date)
-                        },
-                        onDismiss = {
-                            consumePreview()
-                            dismissed = true
-                        },
-                    )
-                }
-            }
-            item(key = "focus") {
-                if (life != null) {
-                    SchoolLifeCard(
-                        // 周日预告在屏幕上时，下面不重复列出明早的检查时间。
-                        if (preview != null && life.phase == LifePhase.REST) life.copy(note = null) else life,
-                        onWake = { wakeDialog = true },
-                        onPlan = { viewModel.openCalendar(life.date) },
-                    )
-                } else {
-                    NowCard(
-                        ongoing = ongoing,
-                        next = next ?: pending,
-                        now = now,
-                        pts = pts,
-                        paletteOf = paletteOf,
-                    )
-                }
-            }
-            if (foldHistory) {
-                item(key = "completed") { FinishedDayRow(showHistory) { showHistory = !showHistory } }
-            }
-            if (dayCourses.isEmpty()) {
-            if (life == null) item {
-                EmptyDayCard(inTerm = inTerm, onPlan = { viewModel.openCalendar(today) })
-            }
-            } else if (!foldHistory || showHistory) {
-                items(rows) { row ->
-                    when (row) {
-                        is AgendaRow.Course -> CourseRow(row, now, paletteOf)
-                        AgendaRow.Now -> NowDivider()
+            for (section in settings.homeLayout.visible) {
+                when (section) {
+                    "focus" -> {
+                        if (preview != null) {
+                            item(key = "weekPreview") {
+                                WeeklyPreviewCard(
+                                    preview,
+                                    onDetails = {
+                                        consumePreview()
+                                        dismissed = true
+                                        viewModel.openCalendar(preview.date)
+                                    },
+                                    onDismiss = {
+                                        consumePreview()
+                                        dismissed = true
+                                    },
+                                )
+                            }
+                        }
+                        item(key = "focus") {
+                            if (life != null) {
+                                SchoolLifeCard(
+                                    // 周日预告在屏幕上时，下面不重复列出明早的检查时间。
+                                    if (preview != null && life.phase == LifePhase.REST) life.copy(note = null) else life,
+                                    onWake = { wakeDialog = true },
+                                    onPlan = { viewModel.openCalendar(life.date) },
+                                )
+                            } else if (ongoing == null && next == null && pending == null) {
+                                if ("day" !in settings.homeLayout.visible) {
+                                    EmptyDayCard(
+                                        inTerm = inTerm,
+                                        finished = dayCourses.isNotEmpty(),
+                                        onPlan = { viewModel.openCalendar(today) },
+                                    )
+                                }
+                            } else {
+                                NowCard(
+                                    ongoing = ongoing,
+                                    next = next ?: pending,
+                                    now = now,
+                                    pts = pts,
+                                    paletteOf = paletteOf,
+                                )
+                            }
+                        }
+                    }
+                    "day" -> {
+                        if (foldHistory) {
+                            item(key = "completed") { FinishedDayRow(showHistory) { showHistory = !showHistory } }
+                        }
+                        if (dayCourses.isEmpty()) {
+                            if (life == null || "focus" !in settings.homeLayout.visible) item {
+                                EmptyDayCard(inTerm = inTerm, onPlan = { viewModel.openCalendar(today) })
+                            }
+                        } else if (!foldHistory || showHistory) {
+                            items(rows) { row ->
+                                when (row) {
+                                    is AgendaRow.Course -> CourseRow(row, now, paletteOf)
+                                    AgendaRow.Now -> NowDivider()
+                                }
+                            }
+                        }
+                    }
+                    "apps" -> {
+                        item(key = "quickApps") {
+                            Spacer(Modifier.height(CdsSpace.xs))
+                            QuickAppsSection(
+                                viewModel = viewModel,
+                                savedIds = state.quickAppIds,
+                                onAction = onQuickAction,
+                            )
+                        }
                     }
                 }
-            }
-            item {
-                Spacer(Modifier.height(CdsSpace.xs))
-                QuickAppsSection(
-                    viewModel = viewModel,
-                    savedIds = state.quickAppIds,
-                    onAction = onQuickAction,
-                )
             }
         }
     }
@@ -772,14 +790,14 @@ private fun NowDivider() {
 }
 
 @Composable
-private fun EmptyDayCard(inTerm: Boolean, onPlan: () -> Unit) {
+private fun EmptyDayCard(inTerm: Boolean, finished: Boolean = false, onPlan: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(LifeLook.panel).background(CardWhite).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         LifeTile(CdsIcons.CalendarMonth, LifeLook.blue, size = 48.dp)
         Spacer(Modifier.height(18.dp))
-        Text(if (inTerm) "今天没有课" else "假期中，暂无课程安排",
+        Text(if (finished) "今天的课程已结束" else if (inTerm) "今天没有课" else "假期中，暂无课程安排",
             fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = InkDark)
         Spacer(Modifier.height(8.dp))
         Text(if (inTerm) "好好休息，或者提前看看明天的安排" else "开学后这里会显示每天的课程时间轴",

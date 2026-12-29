@@ -1,5 +1,7 @@
 # SchedR 使用指南
 
+[从 Excel、UTF-8 CSV 或 WakeUp 导入课表（含模板）](COURSE-IMPORT.md)
+
 [安装与旧版迁移](../INSTALL.md)　·　[提醒与后台](#提醒与后台)　·　[快递](#快递)　·　[常见问题](#常见问题)　·　[权限](../PRIVACY.md)
 
 ## 第一天

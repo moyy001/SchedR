@@ -128,6 +128,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setClassReminderAdvance(minutes: Int) {
         if (minutes in 5..30 && minutes % 5 == 0) edit { it.copy(classReminderAdvanceMinutes = minutes) }
     }
+    fun editGrid(change: (com.schedule.rachelding.data.local.GridDisplay) -> com.schedule.rachelding.data.local.GridDisplay) =
+        edit { it.copy(gridDisplay = change(it.gridDisplay.normalized()).normalized()) }
+    fun editHome(change: (com.schedule.rachelding.data.local.HomeLayout) -> com.schedule.rachelding.data.local.HomeLayout) =
+        edit { it.copy(homeLayout = change(it.homeLayout)) }
     fun setShowWeekend(value: Boolean) = edit { it.copy(showWeekend = value) }
     fun setHolidayMark(value: Boolean) = edit { it.copy(holidayMark = value) }
     fun setHolidayRestMark(value: Boolean) = edit { it.copy(holidayRestMark = value) }
@@ -199,6 +203,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             sem.copy(courses = next)
         }
     }
+    internal suspend fun importCourses(
+        preview: com.schedule.rachelding.data.courseimport.ImportPreview, includeConflicts: Boolean,
+    ) {
+        withContext(Dispatchers.IO) {
+            container.settings.importCourses(preview, includeConflicts) { container.adjustments.load() }
+        }
+    }
+
+    internal suspend fun importHistory() = withContext(Dispatchers.IO) { container.settings.importHistory() }
+    internal suspend fun undoImport(id: String) = withContext(Dispatchers.IO) {
+        container.settings.undoImport(id)
+    }
+
     fun addCustomCourse(c: CustomCourse) = saveCustomCourse(c)
     fun addCourses(courses: List<CustomCourse>) = edit { s -> s.updateTerm { it.copy(courses = it.courses + courses) } }
     fun removeCustomCourse(c: CustomCourse) = edit { s ->

@@ -12,6 +12,7 @@ import com.schedule.rachelding.R
 import com.schedule.rachelding.data.local.AppSettings
 import com.schedule.rachelding.data.local.CourseAdjustmentStore
 import com.schedule.rachelding.data.local.canNotify
+import com.schedule.rachelding.data.local.checkText
 import com.schedule.rachelding.data.local.nextWake
 import com.schedule.rachelding.data.local.schoolMorning
 import com.schedule.rachelding.data.model.clockText
@@ -78,7 +79,9 @@ internal object WakeReminder {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val text = due.message
+        val text = settings.wakeCopy(
+            date, changes, due.firstCheck.checkText(if (due.plan.run) "跑操集合" else "到班"),
+        )
         val notification = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_class)
             .setContentTitle("该起床了 · ${clockText(due.wake)}")

@@ -1,6 +1,8 @@
 package com.schedule.rachelding.data.local
 
 import android.content.Context
+import com.schedule.rachelding.data.courseimport.*
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -49,6 +51,8 @@ data class AppSettings(
     val weatherLon: Double = 0.0,
     val weatherCity: String = "",
     val showWeekend: Boolean = true,
+    val gridDisplay: GridDisplay = GridDisplay(),
+    val homeLayout: HomeLayout = HomeLayout(),
     val holidayMark: Boolean = true,
     val holidayRestMark: Boolean = true,
     val holidayHidden: List<String> = emptyList(),
@@ -117,6 +121,38 @@ class SettingsStore(context: Context) {
             val old = decode(values[key])
             val updated = transform(old)
             if (updated != old) values[key] = codec.encodeToString(updated)
+        }
+    }
+
+    // Kept outside school_v1: exported settings never contain undo copies of deleted rows.
+    private fun undoKey(s: AppSettings) = stringPreferencesKey("course_undo_v1_${s.term.xnm}_${s.term.term}")
+    private fun history(values: Preferences, current: AppSettings): ImportHistory =
+        values[undoKey(current)]?.let { codec.decodeFromString<ImportHistory>(it) } ?: ImportHistory()
+
+    internal suspend fun importHistory(): ImportHistory {
+        val values = store.data.first()
+        return history(values, decode(values[key]))
+    }
+
+    // One edit: either the new timetable and the snapshot both land, or neither does.
+    internal suspend fun importCourses(plan: ImportPreview, include: Boolean,
+                                       rules: () -> List<CourseAdjustment>) {
+        store.edit { values ->
+            val current = decode(values[key])
+            val next = plan.applyTo(current, include, rules())
+            val saved = history(values, current).push(current, next, plan.mode)
+            values[undoKey(current)] = codec.encodeToString(saved)
+            values[key] = codec.encodeToString(next)
+        }
+    }
+
+    internal suspend fun undoImport(id: String) {
+        store.edit { values ->
+            val current = decode(values[key])
+            val (next, remaining) = history(values, current).undo(current, id)
+            if (remaining.entries.isEmpty()) values.remove(undoKey(current))
+            else values[undoKey(current)] = codec.encodeToString(remaining)
+            values[key] = codec.encodeToString(next)
         }
     }
 

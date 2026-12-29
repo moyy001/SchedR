@@ -117,11 +117,13 @@ internal class LaundryApi(
         throw IOException("Incomplete response")
     }
 
-    private suspend fun update(kind: Appliance, previous: Stock): Stock {
-        fun failed(message: String) = previous.update(null, 0, message)
+    internal suspend fun update(kind: Appliance, previous: Stock): Stock {
+        val requestedAt = System.currentTimeMillis()
+        fun failed(message: String) = previous.update(null, 0, message).copy(requestedAt = requestedAt)
         return try {
             val data = withTimeoutOrNull(22_000L) { load(kind) }
-            if (data == null) failed("连接超时") else previous.update(data, System.currentTimeMillis(), "")
+            if (data == null) failed("连接超时")
+            else previous.update(data, System.currentTimeMillis(), "").copy(requestedAt = requestedAt)
         } catch (e: CancellationException) {
             throw e
         } catch (_: SocketTimeoutException) {

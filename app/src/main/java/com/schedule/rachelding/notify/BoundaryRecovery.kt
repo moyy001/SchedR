@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Only a real bell deserves a persistent backup. Progress ticks stay non-waking. */
 internal fun ClassNotice.Plan.recoveryTarget(): Long? =
-    (wakeAtMs + phaseAtMs).minOrNull()
+    (wakeAtMs + phaseAtMs + listOfNotNull(briefAtMs)).minOrNull()
         ?: nextAtMs.takeIf { state == null }
 
 /** Use the system's live clock, not a constant short label, on the compact surface. */

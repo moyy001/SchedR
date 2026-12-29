@@ -139,6 +139,11 @@
             </intent-filter>
         </activity-alias>
 
+        <provider
+            android:name=".ui.laundry.LaundryCapsuleProvider"
+            android:authorities="${applicationId}.laundrycapsule"
+            android:exported="false"
+            android:grantUriPermissions="false" />
         <!-- 分享图片用：微信只接受 FileProvider 授权的真实文件 -->
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -237,6 +242,7 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:screenOrientation="portrait" />
 
+        <receiver android:name=".ui.agenda.StudyReminderReceiver" android:exported="false" />
         <receiver android:name=".ui.laundry.LaundryReminderReceiver" android:exported="false" />
         <receiver android:name=".notify.NoticeCheckReceiver" android:exported="false" />
         <receiver android:name=".notify.ClassNoticeReceiver" android:exported="false" />

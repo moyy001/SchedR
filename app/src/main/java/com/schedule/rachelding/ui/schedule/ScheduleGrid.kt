@@ -1,6 +1,7 @@
 package com.schedule.rachelding.ui.schedule
 
 import com.schedule.rachelding.ui.common.lifeTouch
+import com.schedule.rachelding.data.local.GridDisplay
 
 import com.schedule.rachelding.ui.theme.LifeLook
 import com.schedule.rachelding.ui.theme.CardWhite
@@ -37,7 +38,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -290,6 +290,8 @@ private fun Modifier.courseLane(index: Int, count: Int): Modifier {
 @Composable
 fun ScheduleGrid(
     weekCourses: List<CourseBlock>,
+    display: GridDisplay = GridDisplay(),
+    inactive: List<CourseBlock> = emptyList(),
     weekStart: LocalDate,
     today: LocalDate?,
     periodTimes: List<PeriodTime>,
@@ -541,11 +543,12 @@ fun ScheduleGrid(
                             }
                     ) {
                         // 课程卡：位置与高度严格由节次决定
-                        val dayCards = weekCourses.filter { it.dayOfWeek == day }
+                        val dayCards = (weekCourses + inactive).filter { it.dayOfWeek == day }
                         val positions = remember(dayCards, manualRows) { cardPositions(dayCards, manualRows + 1) }
                         positions.forEach { pos ->
                             CourseCard(
-                                course = pos.course,
+                                course = pos.course, display = display, muted = pos.course in inactive,
+                                cellHeight = rowHeight * (pos.bottom - pos.top) - 6.dp,
                                 compact = manualRows == EXTENDED_PERIODS,
                                 roomy = roomy,
                                 narrow = narrow || pos.lanes > 1,
@@ -717,7 +720,8 @@ fun ScheduleGrid(
                         val xDp = LeftColumnWidth + divDp + (divDp + colDp) * (hd - shownDays.first) + 1.dp
                         val yDp = rowHeight * (hp - 1) + 3.dp
                         CourseCard(
-                            course = dragCourse,
+                            course = dragCourse, display = display,
+                            cellHeight = rowHeight * (duration + 1) - 6.dp,
                             compact = manualRows == EXTENDED_PERIODS,
                             roomy = roomy,
                             narrow = narrow,
@@ -821,8 +825,9 @@ private fun GhostCard(
 
 /** 马卡龙课程卡：淡色底 + 同色系深色文字；名称顶部居中，教师/教室沉入底部浅色遮罩并居中 */
 @Composable
-private fun CourseCard(
+internal fun CourseCard(
     course: CourseBlock,
+    cellHeight: androidx.compose.ui.unit.Dp,
     narrow: Boolean,
     compact: Boolean,
     roomy: Boolean,
@@ -832,13 +837,30 @@ private fun CourseCard(
     onLongClick: () -> Unit = {},
     /** 非空表示这是「已停课 / 已调走」的占位格：换成灰底、写说明 */
     placeholderNote: String? = null,
+    display: GridDisplay = GridDisplay(),
+    muted: Boolean = false,
+    preview: Boolean = false,
 ) {
     val pal = paletteMap[course.name] ?: paletteFor(course.name)
-    val isPh = placeholderNote != null
+    val isPh = placeholderNote != null || muted
+    val teacherVisible = display.showTeacher && course.teacher.isNotBlank()
+    val roomVisible = display.showRoom && course.place.isNotBlank()
+    val available = cellHeight.value / LocalDensity.current.fontScale
+    val hasDetails = !isPh && (teacherVisible || roomVisible)
+    // A single short lesson cannot use the vertical rhythm of a two-period card.
+    val short = hasDetails && available < 60f
+    val title = CourseTitleFit.forCell(roomy, narrow, compact, short, LocalDensity.current.fontScale)
+    val footer = courseFooter(available, teacherVisible, roomVisible)
+    val titleSize = shiftedFit(title.preferred, title.minimum, display.title, false)
+    val weight = FontWeight(500 + 100 * display.weight.coerceIn(-1, 1))
     // 卡片形状不依赖阴影；上下两块底色与按压反馈必须一起裁剪。
     val shape = RoundedCornerShape(CdsRadius.courseCell)
     Column(
-        modifier.lifeTouch()
+        modifier.then(when {
+            muted -> Modifier.graphicsLayer { alpha = .64f }
+            preview -> Modifier
+            else -> Modifier.lifeTouch()
+        })
             .fillMaxWidth()
             .clip(shape)
             .background(if (isPh) CdsPalette.scheduleCourseCardBgGray else pal.container)
@@ -847,38 +869,31 @@ private fun CourseCard(
                 else Modifier
             )
             // 占位课卡仍支持点击和长按。
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .then(if (muted || preview) Modifier else
+                Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick))
     ) {
-        // 高卡把课名放在信息栏上方的正中央；「调」角标仍贴右上。
+        // Measure the footer first. The title gets exactly the remaining height, including
+        // the space that previously became a spacer after a hard two-line cutoff.
         Box(
-            modifier = Modifier.fillMaxWidth().then(if (roomy) Modifier.weight(1f) else Modifier),
-            contentAlignment = if (roomy) Alignment.Center else Alignment.TopCenter,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
+            BasicText(
                 course.name,
-                style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
-                fontSize = when {
-                    narrow -> 10.sp
-                    roomy && (LocalDensity.current.fontScale > 1.15f || course.name.length == 5) -> 11.5.sp
-                    roomy -> 13.sp
-                    // Keep a single trailing character from occupying its own line.
-                    compact && (course.name.length == 5 || course.name.length >= 9) -> 10.sp
-                    compact -> 11.sp
-                    else -> 12.sp
-                },
-                lineHeight = when { narrow -> 12.sp; compact -> 13.sp; roomy -> 17.sp; else -> 14.sp },
-                fontWeight = FontWeight.Bold,
-                color = if (isPh) InkGray else pal.title,
-                maxLines = when { roomy -> 4; narrow || compact -> 3; else -> 2 },
+                style = LocalTextStyle.current.copy(
+                    lineBreak = LineBreak.Heading,
+                    fontSize = titleSize.preferred.sp, lineHeight = (title.leading + display.title).sp, letterSpacing = 0.sp,
+                    fontWeight = FontWeight(weight.weight + 100),
+                    color = if (isPh) InkGray else pal.title,
+                    textAlign = TextAlign.Center,
+                ),
+                autoSize = if (display.title == 0) title else titleSize,
+                maxLines = if (short) 2 else if (roomy) 5 else 4,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    // 调课块原来左右各留 12dp 给右上角「调」角标让位，格子只有 ~58dp 宽，
-                    // 扣掉 24dp 就只剩一个字的宽度 —— 课程名被挤成「一竖」。
-                    // 收到 6dp：角标仍然不会压住文字，同时能放下两个字。
                     .padding(horizontal = if (course.isOneOff && !isPh) 6.dp else 2.dp,
-                        vertical = if (compact) 2.dp else 4.dp),
+                        vertical = when { compact || short -> 0.dp; roomy -> 2.dp; else -> 1.dp }),
             )
             if (course.isOneOff && !isPh) {
                 // 一次性调课 / 补课：单周课程，右上角标出来
@@ -897,7 +912,6 @@ private fun CourseCard(
                 )
             }
         }
-        if (!roomy) Spacer(Modifier.weight(1f).heightIn(min = 2.dp))
         // 占位格：底部写「已停课」/「已调至周四 第3-4节」，替代教师教室
         if (isPh) {
             Column(
@@ -908,7 +922,7 @@ private fun CourseCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    placeholderNote.orEmpty(),
+                    if (muted) "非本周" else placeholderNote.orEmpty(),
                     fontSize = if (narrow) 8.sp else 9.sp,
                     lineHeight = if (narrow) 10.sp else 11.sp,
                     fontWeight = FontWeight.Medium,
@@ -919,31 +933,43 @@ private fun CourseCard(
                 )
             }
         }
-        // Preserve the course colour, with stronger contrast and larger, heavier details.
-        if (!isPh && (course.teacher.isNotBlank() || course.place.isNotBlank())) {
-            val fit = CourseDetailFit.forCell(roomy, narrow, compact)
+        // The room is the action detail. Keep the teacher secondary, without fading the room number.
+        if (hasDetails) {
+            val fit = CourseDetailFit.forCell(roomy, narrow, compact || short)
+            val teacherFit = if (fit == CourseDetailFit.Regular) CourseDetailFit.Standard else fit
             val ink = courseDetailInk(pal.body, IsDark)
+            val teacherSize = shiftedFit(teacherFit.preferred, teacherFit.minimum, display.teacher, true)
+            val roomSize = shiftedFit(fit.preferred, fit.minimum, display.room, true)
             val detail = LocalTextStyle.current.copy(
-                color = ink, fontSize = fit.preferred.sp, lineHeight = fit.leading.sp,
-                fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, textAlign = TextAlign.Center,
+                color = ink, fontSize = roomSize.preferred.sp, lineHeight = (fit.leading + display.room).sp,
+                fontWeight = weight, letterSpacing = 0.sp, textAlign = TextAlign.Center,
             )
             Column(
                 Modifier
                     .fillMaxWidth()
                     .background(CardWhite.copy(alpha = if (IsDark) .30f else .38f))
-                    .padding(horizontal = 1.dp, vertical = if (roomy) 3.dp else 1.dp),
+                    .padding(horizontal = if (narrow) 2.dp else 3.dp,
+                        vertical = when { short || compact -> 1.dp; roomy -> 4.dp; else -> 3.dp }),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (course.teacher.isNotBlank()) {
+                // At extreme heights keep the room visible; the full teacher remains in details.
+                if (footer.showTeacher) {
                     BasicText(
-                        course.teacher, style = detail, autoSize = fit,
+                        course.teacher,
+                        style = detail.copy(
+                            color = teacherInk(pal.body),
+                            fontSize = teacherSize.preferred.sp, lineHeight = (teacherFit.leading + display.teacher).sp,
+                            fontWeight = weight,
+                        ),
+                        autoSize = if (display.teacher == 0) teacherFit else teacherSize,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (course.place.isNotBlank()) {
+                if (roomVisible) {
+                    if (footer.showTeacher && !short && !compact) Spacer(Modifier.height(1.dp))
                     BasicText(
-                        course.place, style = detail, autoSize = fit,
-                        maxLines = if (narrow) 3 else 2, overflow = TextOverflow.Ellipsis,
+                        course.place, style = detail, autoSize = if (display.room == 0) fit else roomSize,
+                        maxLines = footer.roomLines, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -951,8 +977,50 @@ private fun CourseCard(
     }
 }
 
+internal data class CourseFooter(val showTeacher: Boolean, val roomLines: Int)
+
+// Effective height (dp / fontScale). Reserve at least one line for each visible field.
+// In a seven-day grid a location such as "机房 6507" can use a second line.
+internal fun courseFooter(height: Float, teacher: Boolean, room: Boolean): CourseFooter {
+    val showTeacher = teacher && (!room || height >= 43f)
+    val roomLines = if (height >= 60f && (!showTeacher || height >= 72f)) 2 else 1
+    return CourseFooter(showTeacher, roomLines)
+}
+
+internal enum class CourseTitleFit(val preferred: Float, val minimum: Float, val leading: Int) : TextAutoSize {
+    Roomy(13f, 11f, 16),
+    Standard(12f, 10.5f, 14),
+    Compact(11f, 10f, 13),
+    Narrow(10.5f, 9.5f, 12);
+
+    companion object {
+        fun forCell(roomy: Boolean, narrow: Boolean, compact: Boolean, short: Boolean, fontScale: Float) = when {
+            narrow -> Narrow
+            short || compact -> Compact
+            roomy && fontScale <= 1.15f -> Roomy
+            else -> Standard
+        }
+    }
+
+    override fun TextAutoSizeLayoutScope.getFontSize(
+        constraints: Constraints, text: AnnotatedString,
+    ): TextUnit {
+        // Retain the largest complete layout; never shrink a title just to avoid wrapping.
+        var size = preferred
+        while (size > minimum) {
+            val layout = performLayout(constraints, text, size.sp)
+            val last = layout.lineCount - 1
+            if (last >= 0 && !layout.hasVisualOverflow && !layout.isLineEllipsized(last)) return size.sp
+            size -= .5f
+        }
+        return minimum.sp
+    }
+}
+
+internal fun teacherInk(body: Color): Color = body.copy(alpha = .90f)
+
 internal fun courseDetailInk(body: Color, dark: Boolean): Color =
-    (if (dark) Color.White.copy(alpha = .26f) else Color.Black.copy(alpha = .20f))
+    (if (dark) Color.White.copy(alpha = .12f) else Color.Black.copy(alpha = .08f))
         .compositeOver(body)
 
 /** Prefer one complete line (including room numbers), then wrap rather than shrink to tiny type. */
@@ -960,8 +1028,8 @@ internal enum class CourseDetailFit(
     val preferred: Float, val minimum: Float, val leading: Int,
 ) : TextAutoSize {
     Regular(12f, 10f, 15),
-    Standard(11f, 10f, 14),
-    Narrow(10.5f, 9.5f, 13),
+    Standard(11f, 10f, 15),
+    Narrow(10.5f, 9.5f, 14),
     Compact(10f, 9.5f, 12);
 
     companion object {
@@ -989,5 +1057,28 @@ internal enum class CourseDetailFit(
             size -= .5f
         }
         return wrapped ?: minimum.sp
+    }
+}
+
+// Preserve the existing fitting strategy for normal sizes. For a custom size
+// try complete layouts before ellipsizing; never assume digits and CJK are equally wide.
+internal fun shiftedFit(preferred: Float, minimum: Float, step: Int, oneLine: Boolean): AdjustedFit {
+    val goal = (preferred + step.coerceIn(-1, 1)).coerceAtLeast(9.5f)
+    return AdjustedFit(goal, minOf(minimum, goal), oneLine)
+}
+
+internal data class AdjustedFit(val preferred: Float, val floor: Float, val oneLine: Boolean) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        var size = preferred
+        var wrapped: TextUnit? = null
+        while (size >= floor) {
+            val layout = performLayout(constraints, text, size.sp)
+            if (layout.lineCount > 0 && !layout.hasVisualOverflow && !layout.isLineEllipsized(layout.lineCount - 1)) {
+                if (!oneLine || layout.lineCount == 1) return size.sp
+                if (wrapped == null) wrapped = size.sp
+            }
+            size -= .5f
+        }
+        return wrapped ?: floor.sp
     }
 }

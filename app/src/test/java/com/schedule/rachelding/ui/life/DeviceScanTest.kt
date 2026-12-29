@@ -23,7 +23,7 @@ class DeviceScanTest {
 
     @Test fun upgradingOnlyScanDoesNotLeaveAnEmptyHomeOrAnEditorTile() {
         assertEquals(QuickAppsConfig.DEFAULT_IDS, QuickAppsConfig.sanitize(listOf("scan", "scan")))
-        assertEquals(listOf("timetable", "campus_calendar", "express", "laundry", "identity", "profile"),
+        assertEquals(listOf("timetable", "campus_calendar", "express", "learning", "laundry", "identity", "profile"),
             QuickAppsConfig.AVAILABLE_IDS)
         assertFalse(QuickAppId.SCAN in QuickAppsConfig.AVAILABLE_IDS)
         assertEquals(listOf("scan"), SheetToolsConfig.sanitize(listOf("scan")))
@@ -38,8 +38,8 @@ class DeviceScanTest {
     }
 
     @Test fun scannerIsOptionalOnlyInToolsNotOnHome() {
-        assertEquals(listOf("timetable", "campus_calendar", "express", "laundry"), QuickAppsConfig.DEFAULT_IDS)
-        assertEquals(QuickAppsConfig.DEFAULT_IDS, SheetToolsConfig.DEFAULT_IDS)
+        assertEquals(listOf("timetable", "campus_calendar", "express", "learning"), QuickAppsConfig.DEFAULT_IDS)
+        assertEquals(listOf("timetable", "campus_calendar", "express", "laundry"), SheetToolsConfig.DEFAULT_IDS)
         assertEquals("扫一扫", QuickAppId.label(QuickAppId.SCAN))
         val ids = listOf("express", "scan", "scan", "unknown")
         assertEquals(listOf("express"), QuickAppsConfig.sanitize(ids))

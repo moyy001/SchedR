@@ -58,15 +58,28 @@ internal data class LaundryWatch(
     val name: String,
     val since: Long,
     val due: Long,
+    val previewAt: Long? = null,
+    val savedAt: Long = since,
+    val estimateChanged: Boolean = false,
 ) {
     val building get() = CampusLaundry.building(name)
     fun sameDevice(kind: Appliance, machine: Machine) = kind == type && machine.id == id && machine.name == name
     fun sameRun(kind: Appliance, machine: Machine) = sameDevice(kind, machine) &&
-        machine.status == Condition.RUNNING && machine.finishAt == due
+        !estimateChanged && machine.status == Condition.RUNNING && machine.finishAt == due
 
     fun encode(): String = JSONObject()
         .put("category", type.code).put("id", id).put("name", name)
-        .put("since", since).put("due", due).toString()
+        .put("since", since).put("due", due).put("preview", previewAt)
+        .put("savedAt", savedAt).put("changed", estimateChanged).toString()
+
+    // The preview is advisory only. Its callback must never consume the due-time token.
+    fun withPreview(minutes: Int, now: Long): LaundryWatch {
+        val time = due - minutes * MINUTE
+        return copy(previewAt = time.takeIf { minutes in PREVIEW_CHOICES && minutes > 0 && it > now })
+    }
+
+    fun previewReady(now: Long): Boolean =
+        previewAt != null && now >= previewAt && now < due - 30_000L
 
     fun disposition(now: Long, latest: Machine?): Disposition = when {
         now > due + MAX_LATENESS -> Disposition.EXPIRED
@@ -82,7 +95,7 @@ internal data class LaundryWatch(
             if (machine.id <= 0L || machine.name.isBlank() || machine.name.length > 64 ||
                 machine.minutesLeft(now) == null) return null
             val since = machine.observedAt?.takeIf { it in 0..now && machine.finishAt!! - it <= MAX_RUN } ?: now
-            return LaundryWatch(UUID.randomUUID().toString(), kind, machine.id, machine.name, since, machine.finishAt!!)
+            return LaundryWatch(UUID.randomUUID().toString(), kind, machine.id, machine.name, since, machine.finishAt!!, savedAt = now)
         }
         fun decode(token: String, json: String): LaundryWatch? = runCatching {
             require(UUID.fromString(token).toString() == token)
@@ -94,7 +107,12 @@ internal data class LaundryWatch(
             require(id > 0L && name.isNotBlank() && name.length <= 64)
             require(since >= 0L && end > since && end - since <= MAX_RUN && end <= Long.MAX_VALUE - MAX_LATENESS)
             val kind = Appliance.entries.first { it.code == v.getString("category") }
-            LaundryWatch(token, kind, id, name, since, end)
+            // 2.1.119 stored observation start but not the actual subscription time.
+            val saved = v.optLong("savedAt", since)
+            require(saved in since until end)
+            val changed = v.optBoolean("changed", false)
+            val preview = v.optLong("preview", -1L).takeIf { !changed && it in (saved + 1) until end }
+            LaundryWatch(token, kind, id, name, since, end, preview, saved, changed)
         }.getOrNull()
     }
 }

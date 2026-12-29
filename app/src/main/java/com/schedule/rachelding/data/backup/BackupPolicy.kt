@@ -16,7 +16,7 @@ internal object BackupPolicy {
     // Only campus data is portable. Never copy tokens, WebView state or account stores.
     private val portable = setOf(
         "datastore/campus.preferences_pb", "course_adjustments.json", "course_notes.json",
-        "bottom_bar_config.json", "quick_apps.json", "sheet_tools.json",
+        "bottom_bar_config.json", "quick_apps.json", "sheet_tools.json", "study_agenda.json",
     )
     private val noteImage = Regex("""notes/note_[0-9a-fA-F-]{36}\.jpg""")
 

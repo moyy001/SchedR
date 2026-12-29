@@ -7,6 +7,12 @@ import android.os.Handler
 import android.os.Looper
 import android.view.WindowManager
 import android.widget.Toast
+import com.schedule.rachelding.notify.CampusQuiet
+import com.schedule.rachelding.ui.learning.AfterSchool
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -24,6 +30,7 @@ import kotlinx.coroutines.flow.asStateFlow
 internal object ParclyEngine {
     private const val CHANNEL = "com.schedule.rachelding.campus/parcly"
     private val ui = Handler(Looper.getMainLooper())
+    private val decisions = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var application: Context? = null
     private var engine: FlutterEngine? = null
     private var channel: MethodChannel? = null
@@ -82,12 +89,20 @@ internal object ParclyEngine {
         api.setMethodCallHandler { call, result ->
             when (call.method) {
                 "allowPickup" -> result.success(PickupReminderWorker.canNotify(app))
+                "campusQuiet" -> {
+                    // Keep polling and explicit test notifications independent of quiet hours.
+                    decisions.launch {
+                        val quiet = CampusQuiet.active(app)
+                        ui.post { result.success(quiet) }
+                    }
+                }
                 "snapshot" -> {
                     val raw = call.arguments as? Map<*, *>
                     if (raw != null) {
                         val first = !state.value.ready
                         val previous = state.value
                         mutable.value = parseParcelState(raw)
+                        runCatching { AfterSchool.accept(app, state.value) }
                         if (first || previous.bindings != state.value.bindings) {
                             PickupReminderWorker.reconcile(app, state.value)
                         }

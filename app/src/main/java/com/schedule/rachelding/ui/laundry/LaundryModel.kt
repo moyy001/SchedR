@@ -132,6 +132,8 @@ internal data class Stock(
     val machines: List<Machine> = emptyList(),
     val updatedAt: Long? = null,
     val error: String? = null,
+    // Requests already in flight when the subscription starts cannot satisfy it.
+    val requestedAt: Long? = updatedAt,
 ) {
     val ready get() = updatedAt != null
     val byBuilding = machines.groupBy { it.building }

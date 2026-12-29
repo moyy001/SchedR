@@ -29,8 +29,8 @@ import com.schedule.rachelding.R
  *
  * 两个通道：
  *  - [CHANNEL_LIVE]：高优先级、带声音震动，给「课前窗口」「上课中」的实况与到点提醒；
- *  - [CHANNEL_STANDBY]：低优先级、完全静音，给 NEXT / IDLE 的纯文字常驻；
- *  - 同一 occurrence 第一次响，后续进度每整分钟更新都走 `silentUpdate`（不重复响）。
+ *  - [CHANNEL_STANDBY]：低优先级、完全静音，给短课间、放学和休息提示；
+ *  - 仅课前窗口第一次响，后续进度每整分钟更新都走 `silentUpdate`（不重复响）。
  */
 object ClassLiveUpdates {
 
@@ -65,6 +65,9 @@ object ClassLiveUpdates {
         val dismissLabel: String = "知道了",
         /** 系统也会在超时后触发删除回调，不能与「知道了」共用同一个动作。 */
         val removalIntent: PendingIntent? = null,
+        val lessonName: String = "",
+        val nextBellStartsClass: Boolean = false,
+        val oneShot: Boolean = false,
     )
 
     fun ensureChannels(context: Context) {
@@ -78,7 +81,7 @@ object ClassLiveUpdates {
                     "上课提醒 · 实况/灵动岛",
                     NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
-                    description = "课前窗口与上课中的实况通知（灵动岛/锁屏倒计时），以及到点响铃震动"
+                    description = "课前窗口与上课中的实况通知（灵动岛/锁屏倒计时），仅课前响铃震动"
                     lockscreenVisibility = Notification.VISIBILITY_PRIVATE
                     enableVibration(true)
                     setShowBadge(false)
@@ -93,7 +96,7 @@ object ClassLiveUpdates {
                     "课程通知",
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
-                    description = "常驻显示下一节课与今日无课提示，不打扰"
+                    description = "静音显示下节课、放学和晚自习结束提示"
                     setShowBadge(false)
                     enableVibration(false)
                     setSound(null, null)
@@ -183,18 +186,23 @@ object ClassLiveUpdates {
         if (channelBlocked(context, payload.channelId)) return false
         val manager = NotificationManagerCompat.from(context)
         val plainMode = payload.live && NoticeCheck.plainMode(context)
+        val caption = lessonCopy(
+            payload.title, payload.body, payload.lessonName, payload.nextBellStartsClass,
+            payload.countdownTargetMs, nowMs, payload.live, plainMode,
+        )
+        val display = payload.copy(title = caption.title, body = caption.body)
         if (payload.live && !plainMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA &&
             canPostPromotedLiveUpdates(context)
         ) {
             try {
-                manager.notify(notifyId, buildApi36LiveUpdate(context, payload, nowMs))
+                manager.notify(notifyId, buildApi36LiveUpdate(context, display, nowMs))
                 return true
             } catch (_: RuntimeException) {
                 // ROM 声明支持实况但拒绝构建/发布 —— 落到常驻通知
             }
         }
         return runCatching {
-            manager.notify(notifyId, buildLegacyOngoing(context, payload, nowMs, plainMode))
+            manager.notify(notifyId, buildLegacyOngoing(context, display, nowMs, plainMode))
         }.isSuccess
     }
 
@@ -217,6 +225,14 @@ object ClassLiveUpdates {
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(payload.contentIntent)
             .setTimeoutAfter((payload.expiresAtMs - nowMs).coerceAtLeast(1L))
+
+        // setOnlyAlertOnce does not silence a first post after a reboot or a late
+        // alarm. Use the same group-child rule as NotificationCompat.setSilent:
+        // no summary, no secondary channel, no override of the user's channel.
+        if (payload.silentUpdate) {
+            builder.setGroup("schedr.class.live.quiet")
+                .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+        }
 
         val progress = payload.progress
         if (progress != null) {
@@ -267,14 +283,17 @@ object ClassLiveUpdates {
             .setContentTitle(payload.title)
             .setContentText(payload.body)
             .setSubText(payload.subText.takeIf { it.isNotBlank() })
-            .setOngoing(!plainMode)
-            .setAutoCancel(false)
+            .setOngoing(!plainMode && !payload.oneShot)
+            .setAutoCancel(payload.oneShot)
             .setOnlyAlertOnce(payload.silentUpdate)
             .setCategory(payload.category)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setTimeoutAfter((payload.expiresAtMs - nowMs).coerceAtLeast(1L))
             .setContentIntent(payload.contentIntent)
 
+        if (payload.oneShot || (payload.live && !plainMode && payload.lessonName.isNotBlank())) {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(payload.body))
+        }
         if (payload.silentUpdate) builder.setSilent(true)
         val progress = payload.progress
         if (progress != null) {

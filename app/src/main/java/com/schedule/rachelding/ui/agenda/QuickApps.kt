@@ -19,6 +19,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.schedule.rachelding.ui.learning.AfterSchool
+import com.schedule.rachelding.ui.navigation.rememberPageTime
+import com.schedule.rachelding.ui.theme.cds.CdsFill
+import com.schedule.rachelding.ui.theme.cds.CdsOn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -284,6 +292,12 @@ private fun QuickAppCell(
         Box(contentAlignment = Alignment.Center) {
             LifeActionIcon(iconOf(id), size = 38.dp,
                 modifier = Modifier.alpha(if (dim) .36f else 1f))
+            if (!editing && id == QuickAppId.EXPRESS) {
+                // The overlay never participates in measuring the 38 dp action icon.
+                Box(Modifier.matchParentSize(), contentAlignment = Alignment.TopEnd) {
+                    QuickAppCount(id)
+                }
+            }
             if (editing && !dim) {
                 // 次序角标：行高压到字高，数字才落得正圆中心
                 Box(
@@ -314,6 +328,36 @@ private fun QuickAppCell(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun QuickAppCount(id: String) {
+    val clock by rememberPageTime(60_000L)
+    val count = when (id) {
+        QuickAppId.EXPRESS -> {
+            val app = LocalContext.current.applicationContext
+            val latest by AfterSchool.pickups.collectAsStateWithLifecycle()
+            val data = latest ?: remember(app) { AfterSchool.cached(app) }
+            // The page clock rounds down to a minute; use the actual instant so a
+            // snapshot from a few seconds ago is not mistaken for future data.
+            remember(clock, data) { data.valid(System.currentTimeMillis()) }
+        }
+        else -> 0
+    }
+    if (count <= 0) return
+    Box(
+        Modifier.offset(x = 4.dp, y = (-3).dp)
+            .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+            .background(CdsFill.danger, CircleShape)
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (count > 99) "99+" else count.toString(),
+            fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold,
+            color = CdsOn.danger, maxLines = 1, textAlign = TextAlign.Center,
         )
     }
 }

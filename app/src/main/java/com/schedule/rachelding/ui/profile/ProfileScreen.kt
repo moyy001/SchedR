@@ -105,6 +105,10 @@ fun ProfileScreen(
                                 }
                             }
                             AppearanceSection(s, viewModel)
+                            SettingsSection {
+                                SettingsItem("首页布局", CdsIcons.Tune, "调整模块顺序和显示", divider = true) { go(ProfilePage.LAYOUT) }
+                                SettingsItem("通知与实时活动", CdsIcons.Notifications, "课程、快递与洗烘") { go(ProfilePage.ALERTS) }
+                            }
                             SettingsSection("其他") {
                                 SettingsItem("应用设置", CdsIcons.Settings, divider = true) { go(ProfilePage.APP) }
                                 SettingsItem("使用引导", CdsIcons.AutoMirroredList, "学期、校园服务和外观", divider = true) {
@@ -135,6 +139,9 @@ fun ProfileScreen(
                                 ) { editor = "weather" }
                             }
                         }
+                        ProfilePage.GRID -> GridPreferences(s, viewModel)
+                        ProfilePage.LAYOUT -> HomePreferences(s.homeLayout, viewModel)
+                        ProfilePage.ALERTS -> NotificationHub(s, viewModel)
                         ProfilePage.SCHEDULE -> {
                             SettingsSection {
                                 SettingsItem("学期设置", CdsIcons.CalendarMonth, weekText, divider = true) { go(ProfilePage.TERM) }
@@ -145,6 +152,7 @@ fun ProfileScreen(
                                     divider = true,
                                 ) { go(ProfilePage.HOLIDAY) }
                                 SettingsItem("上课时间", CdsIcons.Schedule, s.fixedPreset?.let { "${it.label} · ${it.note}" } ?: "作息方案、单双周、冬夏季和晚自习", divider = true) { go(ProfilePage.PERIODS) }
+                                SettingsItem("课表显示", CdsIcons.Tune, "字号、字重与非本周课程", divider = true) { go(ProfilePage.GRID) }
                                 SettingsSwitchItem("显示周末", CdsIcons.DateRange, "在课程表中显示周六 / 周日", s.showWeekend, viewModel::setShowWeekend)
                             }
                             SettingsSection {

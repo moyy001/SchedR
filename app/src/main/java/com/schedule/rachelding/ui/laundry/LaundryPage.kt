@@ -19,6 +19,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import com.schedule.rachelding.notify.ClassLiveUpdates
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -36,6 +38,13 @@ import kotlinx.coroutines.delay
 internal fun LaundryPage(
     state: LaundryState,
     watches: List<LaundryWatch>,
+    vacancies: List<VacancyWatch>,
+    subscribe: (Appliance, String) -> Unit,
+    unsubscribe: (VacancyWatch) -> Unit,
+    options: LaundryOptions,
+    configure: (LaundryOptions) -> Unit,
+    showWatches: Boolean,
+    show: (Boolean) -> Unit,
     follow: (Appliance, Machine) -> Unit,
     cancel: (LaundryWatch) -> Unit,
     back: () -> Unit,
@@ -56,9 +65,9 @@ internal fun LaundryPage(
             }
         }
     }
-    var showWatches by remember { mutableStateOf(false) }
-    LaunchedEffect(watches.isEmpty()) { if (watches.isEmpty()) showWatches = false }
-    if (showWatches && watches.isNotEmpty()) WatchList(watches, cancel) { showWatches = false }
+    val active = vacancies.filter { it.active(now) }
+    val count = watches.size + active.size
+    if (showWatches) WatchList(watches, cancel, active, unsubscribe, options, configure) { show(false) }
     Column(
         Modifier.fillMaxSize().background(appBackground())
             .windowInsetsPadding(WindowInsets.safeDrawing),
@@ -71,12 +80,11 @@ internal fun LaundryPage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 LifeRoundAction(CdsIcons.AutoMirroredArrowBack, "返回", back)
-                Text("宿舍楼洗烘状态", color = InkDark, fontSize = if (watches.isEmpty()) 23.sp else 21.sp,
+                Text("宿舍楼洗烘状态", color = InkDark, fontSize = 21.sp,
                     lineHeight = 29.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
-                if (watches.isNotEmpty()) {
-                    WatchButton(watches.size.toString(), true, "已关注 ${watches.size}") { showWatches = true }
-                }
+                WatchButton(if (count == 0) "提醒" else "提醒 $count", count > 0,
+                    "设置洗烘提醒，已关注 $count 项") { show(true) }
             }
             CdsSegmented(
                 items = Appliance.entries.map { category ->
@@ -104,6 +112,27 @@ internal fun LaundryPage(
                 }
                 if (current.ready && state.all.isNotEmpty()) {
                     item(key = "counts") { SummaryCard(state, filter) }
+                    val building = state.selected
+                    val waiting = active.firstOrNull { it.type == state.type && it.building == building }
+                    if (building != null && (waiting != null || current.full(building, now))) {
+                        item(key = "vacancy") {
+                            Row(Modifier.fillMaxWidth().clip(LifeLook.panel).background(CardWhite).padding(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(if (waiting == null) "本楼${state.type.label}暂无空闲" else "正在等${state.type.label}空闲",
+                                        fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = InkDark)
+                                    Text(if (waiting == null) "2 小时内，首次查到空闲时提醒一次"
+                                        else "截至 ${CampusLaundry.eta(waiting.expires, now)} · 仅提醒一次",
+                                        fontSize = 12.sp, lineHeight = 18.sp, color = InkGray)
+                                }
+                                WatchButton(if (waiting == null) "有空提醒" else "取消", waiting != null,
+                                    if (waiting == null) "订阅本楼首台空闲${state.type.label}" else "取消空闲提醒") {
+                                    if (waiting != null) unsubscribe(waiting) else subscribe(state.type, building)
+                                }
+                            }
+                        }
+                    }
                     item(key = "filters") { FilterRow(state, filter) }
                     if (state.visible.isEmpty()) item(key = "filtered") {
                         EmptyRow("本楼暂无符合条件的${state.type.label}", "查看全部") { filter(null) }
@@ -382,7 +411,11 @@ private fun RunningDetails(
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val following = watch != null
         Text(
-            if (following) "本次结束提醒已开启" else "关注后${type.done}自动提醒",
+            when {
+                watch?.previewAt != null -> "${CampusLaundry.clock(watch.previewAt, false)} 预告 · 到点复查"
+                following -> "本次结束提醒已开启"
+                else -> "关注后${type.done}自动提醒"
+            },
             color = if (following) color else InkGray,
             fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f),
         )
@@ -408,28 +441,82 @@ private fun WatchButton(text: String, active: Boolean, description: String, onCl
 }
 
 @Composable
-private fun WatchList(items: List<LaundryWatch>, cancel: (LaundryWatch) -> Unit, close: () -> Unit) {
+private fun WatchList(
+    watches: List<LaundryWatch>, cancel: (LaundryWatch) -> Unit, vacancies: List<VacancyWatch>,
+    unsubscribe: (VacancyWatch) -> Unit, options: LaundryOptions, configure: (LaundryOptions) -> Unit,
+    close: () -> Unit,
+) {
+    val context = LocalContext.current
     androidx.compose.ui.window.Dialog(onDismissRequest = close) {
         Column(Modifier.fillMaxWidth().clip(LifeLook.panel).background(CardWhite).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("洗烘提醒", fontSize = 20.sp, color = InkDark, fontWeight = FontWeight.Bold)
-            Text("只关注本次运行。到预计时间会再查一次，未确认空闲时仅提示你核对。",
-                color = InkGray, fontSize = 13.sp, lineHeight = 19.sp)
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(items, key = { it.token }) { item ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text(item.name, fontSize = 15.sp, color = InkDark, fontWeight = FontWeight.SemiBold)
-                            Text("${item.type.label} · ${CampusLaundry.clock(item.due, false)}",
-                                fontSize = 13.sp, color = InkGray)
+                item {
+                    Text("新关注的设备 · 提前预告", color = InkDark, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(PREVIEW_CHOICES) { value ->
+                            CdsChip(if (value == 0) "关闭" else "$value 分", options.preview == value,
+                                { configure(options.copy(preview = value)) })
                         }
-                        WatchButton("取消", false, "取消关注" + item.name) { cancel(item) }
                     }
+                    Text("剩余时间不足时跳过预告。无论是否预告，到点都会复查设备状态。",
+                        color = InkGray, fontSize = 13.sp, lineHeight = 19.sp)
+                }
+                item {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("灵动岛倒计时", color = InkDark, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f))
+                        CdsChip(if (options.live) "已开启" else "开启", options.live,
+                            { configure(options.copy(live = !options.live)) })
+                    }
+                    Text("为已关注设备显示静音倒计时。系统不支持实况时，改用普通通知。关闭不影响到点提醒。",
+                        color = InkGray, fontSize = 13.sp, lineHeight = 19.sp)
+                    if (options.live && ClassLiveUpdates.channelBlocked(context, LaundryReminders.LIVE_CHANNEL)) {
+                        CdsChip("允许倒计时通知", false, {
+                            ClassLiveUpdates.openNotificationSettings(context, channelId = LaundryReminders.LIVE_CHANNEL)
+                        })
+                    } else if (options.live && ClassLiveUpdates.supportsNativeLiveUpdates() &&
+                        !ClassLiveUpdates.canPostPromotedLiveUpdates(context)) {
+                        CdsChip("系统实况设置", false, { ClassLiveUpdates.openLiveUpdateSettings(context) })
+                    }
+                }
+                item {
+                    Text("已关注 · ${watches.size + vacancies.size} 项", color = InkDark,
+                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("本楼没有空闲时可订阅。后台约每 3 分钟查询一次，首次发现空闲或满 2 小时后停止，省电模式可能延迟。",
+                        color = InkGray, fontSize = 13.sp, lineHeight = 19.sp)
+                    if (!LaundryReminders.allowed(context)) {
+                        CdsChip("系统通知设置", false, {
+                            ClassLiveUpdates.openNotificationSettings(context,
+                                channelId = LaundryReminders.CHANNEL.takeIf { ClassLiveUpdates.canPostNotifications(context) })
+                        })
+                    }
+                }
+                items(vacancies, key = { it.token }) { item ->
+                    WatchRow(item.building + " · " + item.type.label,
+                        "首次空闲 · 截至 ${CampusLaundry.clock(item.expires, false)}") { unsubscribe(item) }
+                }
+                items(watches, key = { it.token }) { item ->
+                    val pre = if (item.estimateChanged) "状态已变 · 原定 "
+                        else item.previewAt?.let { "${CampusLaundry.clock(it, false)} 预告 · " }.orEmpty()
+                    WatchRow(item.name, "$pre${CampusLaundry.clock(item.due, false)} 复查") { cancel(item) }
                 }
             }
             LifeButton(onClick = close, modifier = Modifier.fillMaxWidth(), height = 42.dp) { Text("关闭") }
         }
+    }
+}
+
+@Composable
+private fun WatchRow(name: String, detail: String, cancel: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(name, fontSize = 15.sp, color = InkDark, fontWeight = FontWeight.SemiBold)
+            Text(detail, fontSize = 13.sp, color = InkGray)
+        }
+        WatchButton("取消", false, "取消关注$name", cancel)
     }
 }
 

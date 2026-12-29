@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import com.schedule.rachelding.BuildConfig
+import com.schedule.rachelding.ui.agenda.StudyAgendaStore
+import com.schedule.rachelding.ui.agenda.decodeStudyAgenda
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -104,7 +107,16 @@ class BackupManager(private val context: Context) {
      */
     suspend fun create(auto: Boolean = false): Result =
         withContext(Dispatchers.IO) {
-            archiveLock.withLock { createLocked(auto) }
+            archiveLock.withLock { withStudyFiles { createLocked(auto) } }
+        }
+
+    // Always acquire the archive lock first. The safety backup inside restoreLocked()
+    // calls createLocked directly and therefore does not take either lock twice.
+    private suspend fun withStudyFiles(restoring: Boolean = false, block: () -> Result): Result =
+        try {
+            StudyAgendaStore.archiveAccess(context, { result: Result -> restoring && result.ok }, block)
+        } catch (error: java.io.IOException) {
+            Result(false, "作业与考试文件读取失败，操作已取消")
         }
 
     private fun createLocked(auto: Boolean, rotate: Boolean = true): Result =
@@ -159,7 +171,7 @@ class BackupManager(private val context: Context) {
     // ── 恢复 ──────────────────────────────────────────────────────────────
 
     suspend fun restore(file: File): Result = withContext(Dispatchers.IO) {
-        archiveLock.withLock { restoreLocked(file) }
+        archiveLock.withLock { withStudyFiles(restoring = true) { restoreLocked(file) } }
     }
 
     private fun restoreLocked(file: File): Result =
@@ -178,6 +190,15 @@ class BackupManager(private val context: Context) {
                         false,
                         "备份来自更新的版本（schema $schema），当前只支持到 $SCHEMA_VERSION",
                     )
+                }
+                zip.getEntry(StudyAgendaStore.FILE_NAME)?.let { entry ->
+                    val bytes = ByteArrayOutputStream()
+                    zip.getInputStream(entry).use {
+                        ArchiveIO.copy(it, bytes, StudyAgendaStore.MAX_BYTES, entry)
+                    }
+                    check(runCatching { decodeStudyAgenda(bytes.toByteArray()) }.isSuccess) {
+                        "备份中的作业与考试数据无效，未写回"
+                    }
                 }
                 count = ArchiveIO.restore(
                     zip, context.filesDir, File(context.dataDir, "shared_prefs"),
@@ -259,7 +280,7 @@ class BackupManager(private val context: Context) {
                 if ((dir.listFiles()?.size ?: 0) > KEEP) prune()
                 return@withLock null
             }
-            val result = createLocked(auto = true)
+            val result = withStudyFiles { createLocked(auto = true) }
             if (result.ok) {
                 runCatching {
                     val o = if (metaFile.exists()) JSONObject(metaFile.readText()) else JSONObject()

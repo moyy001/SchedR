@@ -27,7 +27,8 @@ data class SheetToolsConfig(
     val ids: List<String> = DEFAULT_IDS,
 ) {
     companion object {
-        val DEFAULT_IDS = QuickAppsConfig.DEFAULT_IDS
+        // The home default can change without modifying the user's pull-up tools.
+        val DEFAULT_IDS = listOf(QuickAppId.TIMETABLE, QuickAppId.CALENDAR, QuickAppId.EXPRESS, QuickAppId.LAUNDRY)
 
         /** 上限和常用应用一样 8 个，超了截断 */
         const val MAX = 8

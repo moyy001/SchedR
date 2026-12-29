@@ -194,7 +194,7 @@ class CampusCalendarTest {
         val fixed = BottomBarConfig(visible = stale, hidden = listOf("xuexitong", "course")).sanitized()
         assertEquals(listOf("express", "profile"), fixed.visible)
         assertEquals(setOf("schedule", "course", "life"), fixed.hidden.toSet())
-        assertEquals(listOf("timetable","campus_calendar","express","laundry"), QuickAppsConfig.sanitize(listOf("homework")))
+        assertEquals(listOf("timetable","campus_calendar","express","learning"), QuickAppsConfig.sanitize(listOf("homework")))
         assertEquals(listOf("course","schedule","life","profile"), BottomBarConfig(
             visible = listOf("course","xuexitong","schedule","profile"), schema=1).migrated().sanitized().visible)
     }

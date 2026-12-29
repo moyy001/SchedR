@@ -66,6 +66,17 @@ object ClassLiveScheduler {
     private const val COLOR_NORMAL = 0xFF174B8E.toInt()
     private const val COLOR_WARN = 0xFFE67E22.toInt()
 
+    /** Compact island fallback for ROMs that do not render Notification chronometers. */
+    private fun islandChip(state: ClassNotice.State, targetMs: Long, nowMs: Long): String {
+        if (targetMs <= nowMs) return state.shortText
+        val minutes = ((targetMs - nowMs + 59_999L) / 60_000L).coerceAtLeast(1L)
+        return when {
+            state.kind == ClassNotice.Kind.BEFORE -> "还有${minutes}分"
+            state.nextBellStartsClass -> "${minutes}分后上课"
+            else -> "剩${minutes}分"
+        }
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
 
@@ -192,7 +203,7 @@ object ClassLiveScheduler {
                 title = state.title,
                 body = state.body,
                 subText = sub,
-                shortChipText = state.shortText,
+                shortChipText = islandChip(state, countdownTarget, nowMs),
                 lessonName = state.lessonName,
                 nextBellStartsClass = state.nextBellStartsClass,
                 progress = state.progress?.let { (it * 100f).toInt().coerceIn(0, 100) },

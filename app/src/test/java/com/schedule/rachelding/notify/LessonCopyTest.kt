@@ -22,20 +22,19 @@ class LessonCopyTest {
     @Test fun fifteenFortySixUsesShortAbsoluteTimeAndKeepsDetails() {
         val copy = lessonCopy("正在上课 · $name", "6303 · 第 2/2 节", name, false,
             stamp("15:50"), stamp("15:46"), true, false, zone)
-        assertEquals("15:50下课", copy.title)
+        assertEquals("正在上课 · $name", copy.title)
         assertEquals("$name · 6303 · 第 2/2 节", copy.body)
-        assertEquals(7, copy.title.length)
+        assertTrue(copy.title.contains(name))
     }
 
     @Test fun plannerAndRendererFollowTheSameBellAcrossBreakAndResume() {
         val course = lesson.copy(startPeriod = 1, endPeriod = 2)
         val s = settings.updateTerm { it.copy(courses = listOf(course)) }
-        for ((now, expected) in listOf("07:42" to "07:50上课", "07:57" to "08:35下课",
-            "08:40" to "08:45上课", "09:02" to "09:30下课")) {
+        for (now in listOf("07:42", "07:57", "08:40", "09:02")) {
             val state = ClassNotice.plan(date.atTime(LocalTime.parse(now)), s, emptyList(), zone = zone).state!!
             val text = lessonCopy(state.title, state.body, state.lessonName, state.nextBellStartsClass,
                 state.untilMs, stamp(now), state.live, false, zone)
-            assertEquals(expected, text.title)
+            assertEquals(state.title, text.title)
             assertTrue(text.body.startsWith("$name · "))
             assertTrue(text.body.endsWith(state.body))
             assertTrue(text.body.contains("6303"))

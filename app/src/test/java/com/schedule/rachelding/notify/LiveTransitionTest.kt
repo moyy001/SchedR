@@ -159,7 +159,7 @@ class LiveTransitionTest {
             val state = at(time).state!!
             assertTrue(state.live)
             assertTrue(state.untilMs > ms(time))
-            assertNull(chipOverride(state.shortText, state.untilMs, ms(time)))
+            assertEquals(state.shortText, chipOverride(state.shortText, state.untilMs, ms(time)))
             assertTrue(state.body.contains("A101"))
         }
         assertEquals("第 1/2 节",chipOverride("第 1/2 节", 0L, 1L))

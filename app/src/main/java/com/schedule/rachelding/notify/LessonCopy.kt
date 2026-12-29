@@ -1,17 +1,14 @@
 package com.schedule.rachelding.notify
 
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val bellClock = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 
 internal data class LessonCopy(val title: String, val body: String)
 
 /**
  * Some OEM islands use the notification title rather than the system countdown.
- * Use the same phase boundary as the timer, not a minute string that can go stale.
+ * Keep the semantic title (course + phase) visible and leave the exact countdown
+ * to the chronometer/compact chip. Replacing the title with `HH:mm下课` made the
+ * island look like a fixed end time and hid the current course on some ROMs.
  * Do not infer the course by splitting the title: course names can contain separators.
  */
 internal fun lessonCopy(
@@ -21,11 +18,10 @@ internal fun lessonCopy(
 ): LessonCopy {
     val name = course.trim()
     if (!live || plain || name.isEmpty() || deadline <= now) return LessonCopy(title, body)
-    val time = bellClock.format(Instant.ofEpochMilli(deadline).atZone(zone))
     val details = when {
         body.isBlank() -> name
         body == name || body.startsWith("$name · ") -> body
         else -> "$name · $body"
     }
-    return LessonCopy(time + (if (startsClass) "上课" else "下课"), details)
+    return LessonCopy(title, details)
 }

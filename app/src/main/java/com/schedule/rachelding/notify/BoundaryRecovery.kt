@@ -22,9 +22,13 @@ internal fun ClassNotice.Plan.recoveryTarget(): Long? =
     (wakeAtMs + phaseAtMs + listOfNotNull(briefAtMs)).minOrNull()
         ?: nextAtMs.takeIf { state == null }
 
-/** Use the system's live clock, not a constant short label, on the compact surface. */
+/**
+ * Prefer the scheduler's minute-level countdown label on OEM compact surfaces.
+ * The same payload still carries the real chronometer target for expanded Android
+ * notifications, while the chip gives ROMs that omit chronometers a useful value.
+ */
 internal fun chipOverride(label: String, countdownTarget: Long, now: Long): String? =
-    if (countdownTarget > now) null else ClassLiveUpdates.sanitizeChipText(label).ifBlank { null }
+    ClassLiveUpdates.sanitizeChipText(label).ifBlank { null }
 
 /** Calendar time only. No course name, teacher, classroom or login data is stored. */
 internal data class BoundaryReport(val at: Long, val next: Long?, val state: String, val backup: Boolean) {

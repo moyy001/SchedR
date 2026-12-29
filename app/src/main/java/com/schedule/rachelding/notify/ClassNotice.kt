@@ -167,9 +167,13 @@ internal object ClassNotice {
             val number = phase?.number ?: 1
             val count = phase?.count ?: 1
             val label = if (count == 1) "上课中" else "第 $number/$count 节"
-            val detail = if (intermission)
+            var detail = if (intermission)
                 "下一节继续本课 · ${roomChange(current.course.place, current.course.place)} · 还有 $left 分钟上第 $number 节"
                 else "$label · 还有 $left 分钟本节下课"
+            val nextLine = upcoming.firstOrNull()?.let {
+                "\u4e0b\u4e00\u8282：${it.course.name} · ${it.start.toLocalTime()} · ${it.place}"
+            }
+            detail = listOfNotNull(detail, nextLine).joinToString(" · ")
             val progress = ((clock - current.startMs).toFloat() / (current.endMs - current.startMs)).coerceIn(0f, 1f)
             return scheduled(
                 State(
@@ -185,11 +189,15 @@ internal object ClassNotice {
         val future = candidates.firstOrNull { it.startMs > clock }
         if (before && future != null && clock >= future.windowMs) {
             val left = remaining(future.startMs)
+            val nextLine = upcoming.dropWhile { it.key == future.key }.firstOrNull()?.let {
+                "\u4e0b\u4e00\u8282：${it.course.name} · ${it.start.toLocalTime()} · ${it.place}"
+            }
             return scheduled(
                 State(
                     Kind.BEFORE, "即将上课 · ${future.course.name}",
                     listOfNotNull(future.start.toLocalTime().toString(), future.place,
-                        future.change, "还有 $left 分钟").joinToString(" · "),
+                        future.change?.let { if (nextLine == null) it else "$it · $nextLine" } ?: nextLine,
+                        "还有 $left 分钟").joinToString(" · "),
                     future.key, future.startMs, future.endMs, left, "${left}分后", future.startMs,
                     ((clock - future.windowMs).toFloat() / (future.startMs - future.windowMs)).coerceIn(0f, 1f),
                     inAlertMinute(future.windowMs),

@@ -9,6 +9,8 @@
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <!-- SMS reading is optional; do not make tablets/Wi-Fi devices incompatible. -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- Location is optional for package compatibility; weather simply stays unavailable without it. -->
+    <uses-feature android:name="android.hardware.location" android:required="false" tools:replace="android:required" />
     <!-- 快递模块：从短信里提取取件码（用户主动点「读取短信」时才读，仅存本机） -->
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

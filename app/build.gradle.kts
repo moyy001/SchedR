@@ -59,8 +59,10 @@ android {
                 it.contains("Release") || (personalLife && it.contains("Preview"))
             }
             val campusUniversal = providers.gradleProperty("campusUniversal").orNull == "true"
+            val campusAllAbis = providers.gradleProperty("campusAllAbis").orNull == "true"
             abiFilters.addAll(
                 when {
+                    campusAllAbis -> listOf("arm64-v8a", "armeabi-v7a", "x86_64")
                     phoneBuild && !campusUniversal -> listOf("arm64-v8a")
                     campusUniversal -> listOf("arm64-v8a", "armeabi-v7a")
                     else -> listOf("arm64-v8a", "x86_64")

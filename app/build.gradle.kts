@@ -58,9 +58,13 @@ android {
             val phoneBuild = gradle.startParameter.taskNames.any {
                 it.contains("Release") || (personalLife && it.contains("Preview"))
             }
+            val campusUniversal = providers.gradleProperty("campusUniversal").orNull == "true"
             abiFilters.addAll(
-                if (phoneBuild && providers.gradleProperty("campusUniversal").orNull != "true") listOf("arm64-v8a")
-                else listOf("arm64-v8a", "x86_64")
+                when {
+                    phoneBuild && !campusUniversal -> listOf("arm64-v8a")
+                    campusUniversal -> listOf("arm64-v8a", "armeabi-v7a")
+                    else -> listOf("arm64-v8a", "x86_64")
+                }
             )
         }
     }

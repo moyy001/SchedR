@@ -13,7 +13,10 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ABI = {'android-arm64': 'arm64-v8a', 'android-x64': 'x86_64'}
+# Generate both ARM variants. The host normally packages arm64 only, while the
+# compatibility build opts into armeabi-v7a for Xiaomi devices whose CPU is
+# 64-bit but whose Android userspace still exposes a 32-bit ABI.
+ABI = {'android-arm': 'armeabi-v7a', 'android-arm64': 'arm64-v8a', 'android-x64': 'x86_64'}
 PLUGINS = {'secure_store', 'path_provider_android', 'flutter_local_notifications',
            'webview_flutter_android', 'url_launcher_android', 'workmanager_android'}
 ENGINE = '42d3d75a56efe1a2e9902f52dc8006099c45d937'

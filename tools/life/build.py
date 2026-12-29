@@ -142,25 +142,34 @@ def assemble(app, module, compiled, stage, libs):
                 add(n, l.read(item), item.compress_type)
             elif n.startswith('META-INF/') and n.endswith('/LICENSE.txt') and n not in seen:
                 add(n, l.read(item), item.compress_type)
-        # Use only the three scanner libraries matching both published AARs and the
-        # supplied ARM module. The emulator gets their actual x86_64 counterparts.
-        shared = 'lib/arm64-v8a/libandroidx.graphics.path.so'
-        require(h.read(shared) == l.read(shared), 'Graphics JNI mismatch')
+        # Use scanner libraries matching every ABI actually packaged by the host
+        # and the supplied module. Compatibility builds include armeabi-v7a in
+        # addition to arm64-v8a; normal builds can still include x86_64.
+        abis = tuple(arch for arch in ('arm64-v8a', 'armeabi-v7a', 'x86_64')
+                     if f'lib/{arch}/libapp.so' in seen)
+        require(abis, 'No host ABI libraries')
+        for arch in abis:
+            shared = f'lib/{arch}/libandroidx.graphics.path.so'
+            require(shared in l.namelist() and shared in h.namelist(), 'Graphics JNI missing: ' + arch)
+            require(h.read(shared) == l.read(shared), 'Graphics JNI mismatch: ' + arch)
         names = {'libbarhopper_v3.so','libimage_processing_util_jni.so','libsurface_util_jni.so'}
-        for lib in libs:
-            if lib.suffix != '.aar':
-                continue
-            with zipfile.ZipFile(lib) as aar:
-                for path in sorted(aar.namelist()):
-                    if not path.startswith('jni/arm64-v8a/') or not path.endswith('.so'):
-                        continue
-                    stem = path.split('/')[-1]
-                    require(stem in names and l.read('lib/arm64-v8a/'+stem) == aar.read(path), 'JNI mismatch')
-                    names.remove(stem)
-                    for arch in ('arm64-v8a','x86_64'):
-                        if 'lib/'+arch+'/libapp.so' in seen:
-                            add(f'lib/{arch}/{stem}', aar.read(f'jni/{arch}/{stem}'), jni_mode)
-        require(not names, 'Missing scanner libraries')
+        for arch in abis:
+            remaining = set(names)
+            for lib in libs:
+                if lib.suffix != '.aar':
+                    continue
+                with zipfile.ZipFile(lib) as aar:
+                    for stem in sorted(remaining):
+                        path = f'jni/{arch}/{stem}'
+                        target = f'lib/{arch}/{stem}'
+                        if path not in aar.namelist():
+                            continue
+                        require(target in l.namelist() and l.read(target) == aar.read(path),
+                                'JNI mismatch: ' + target)
+                        if target not in seen:
+                            add(target, aar.read(path), jni_mode)
+                        remaining.remove(stem)
+            require(not remaining, 'Missing scanner libraries: ' + arch)
     with zipfile.ZipFile(dest) as result:
         require(not result.testzip() and len(result.namelist()) == len(seen), 'ZIP integrity error')
     return dest

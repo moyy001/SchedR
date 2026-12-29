@@ -168,7 +168,22 @@ internal object ParclyEngine {
         request(verb, quiet = true) { result ->
             val busy = result == "正在处理，请稍候" || result == "正在同步，请稍候"
             if (orders.finish(busy)) ui.postDelayed({ drainOrders() }, 450L)
-            else if (result == null || busy) mutable.value = state.value.copy(issue = true)
+            else {
+                if (result == null || busy) mutable.value = state.value.copy(issue = true)
+                // The original parcel board rebuilt its UI in the same
+                // coroutine that finished the refresh.  Pull one authoritative
+                // snapshot here as well, instead of relying only on a debounced
+                // Riverpod listener to clear the native loading skeleton.
+                pullCurrentSnapshot()
+            }
+        }
+    }
+
+    private fun pullCurrentSnapshot() {
+        request("current", quiet = true) { payload ->
+            val raw = payload as? Map<*, *> ?: return@request
+            mutable.value = parseParcelState(raw)
+            starting = false
         }
     }
 
@@ -189,6 +204,11 @@ internal object ParclyEngine {
             override fun success(result: Any?) {
                 if (!quiet && result is String && result.isNotBlank()) notify(result)
                 done(result)
+                if (verb == "sync" || verb == "force" || verb == "restoreDeleted") {
+                    // `current` is synchronous on the Dart host and is the
+                    // final state transition for the native board.
+                    ui.post { pullCurrentSnapshot() }
+                }
             }
             override fun notImplemented() = error("missing", null, null)
             override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {

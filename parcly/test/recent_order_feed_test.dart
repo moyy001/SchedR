@@ -42,8 +42,9 @@ RecentOrderPage? page(List<dynamic> rows, {bool more = false}) =>
 RecentOrder order(String text) => page([row(10001, text)])!.orders.single;
 
 class FakeFeed extends PlatformConnector {
-  FakeFeed(this.stream);
+  FakeFeed(this.stream, {this.hangOnCancel = false});
   final Stream<Package> stream;
+  final bool hangOnCancel;
   bool cancelled = false;
   @override
   String get displayName => 'offline';
@@ -56,6 +57,7 @@ class FakeFeed extends PlatformConnector {
   @override
   Future<void> cancelSync() async {
     cancelled = true;
+    if (hangOnCancel) await Completer<void>().future;
   }
 
   @override
@@ -651,6 +653,23 @@ void main() {
       await ctrl.close();
       expect(campusCards(ref).single['id'], p.id);
       expect(ref.read(syncStateProvider), isFalse);
+    });
+    test('a connector whose cancel hook hangs cannot leave sync loading forever',
+        () async {
+      final ctrl = StreamController<Package>();
+      final leg = FakeFeed(ctrl.stream, hangOnCancel: true);
+      final p = order('运输中').preview([])!;
+      ctrl.add(p);
+      final manager = ref.read(connectorManagerProvider);
+      final result = await manager
+          .syncWithConnectors([leg],
+              force: true,
+              perPlatformTimeout: const Duration(milliseconds: 20))
+          .timeout(const Duration(seconds: 4));
+      expect(result, 1);
+      expect(leg.cancelled, isTrue);
+      expect(ref.read(syncStateProvider), isFalse);
+      await ctrl.close();
     });
   });
 }

@@ -27,6 +27,10 @@ final syncStateProvider = StateProvider<bool>((ref) => false);
 /// 12s 会把已经拿到的数据误杀成「同步失败」。
 const Duration kConnectorPerPlatformTimeout = Duration(seconds: 26);
 const Duration kInteractiveSyncTimeout = Duration(seconds: 38);
+// Cleanup must not keep the aggregate sync in the loading state when a
+// connector is stuck in a WebView future after its leg times out.
+const Duration kConnectorCancelTimeout = Duration(seconds: 2);
+const Duration kAuthCheckTimeout = Duration(seconds: 3);
 
 final RegExp _shelfCodeReg = RegExp(r'^\d{1,3}-\d{1,3}-\d{2,5}$');
 
@@ -128,7 +132,16 @@ class ConnectorManager {
   }) async {
     final activeRealConnectors = <PlatformConnector>[];
     for (final c in _realConnectors) {
-      final auth = await c.isAuthenticated();
+      // The shipped connectors only read local auth state, but keep a hard
+      // bound so a damaged/locked store cannot leave the native board in
+      // "正在同步包裹…" forever before the real sync starts.
+      final auth = await c.isAuthenticated().timeout(
+        kAuthCheckTimeout,
+        onTimeout: () {
+          debugPrint('[ConnectorManager] ${c.platformId} auth check timed out');
+          return false;
+        },
+      );
       if (auth && !PlatformAuthStore().isExpired(c.platformId)) {
         activeRealConnectors.add(c);
       }
@@ -217,9 +230,7 @@ class ConnectorManager {
             '(${legTimeout.inMilliseconds}ms)',
           );
           // 超时只结束 Future 不会取消 stream，显式通知连接器停手
-          try {
-            await connector.cancelSync();
-          } catch (_) {}
+          await _cancelBounded(connector);
           // 若连接器内部已给出明确问题（如登录失效），优先保留；否则报超时 soft issue
           final msg = connector.lastIssue ??
               '${connector.displayName}暂时不可达或同步超时，已保留旧数据';
@@ -228,9 +239,7 @@ class ConnectorManager {
           }
         } catch (e, stack) {
           debugPrint('[ConnectorManager] Error syncing ${connector.platformId}: ${e.runtimeType}\n$stack');
-          try {
-            await connector.cancelSync();
-          } catch (_) {}
+          await _cancelBounded(connector);
           final msg = connector.lastIssue ??
               '${connector.displayName}同步响应异常，已保留旧数据';
           if (_lastIssue == null || !_lastIssue!.contains(msg)) {
@@ -283,6 +292,18 @@ class ConnectorManager {
       _forceRefetch = false;
       _forceSignedDetail = false;
       syncState.state = false;
+    }
+  }
+
+  /// Cancellation is best-effort cleanup.  A connector must not be allowed to
+  /// hold [Future.wait] (and therefore syncStateProvider) open indefinitely.
+  Future<void> _cancelBounded(PlatformConnector connector) async {
+    try {
+      await connector.cancelSync().timeout(kConnectorCancelTimeout);
+    } on TimeoutException {
+      debugPrint('[ConnectorManager] ${connector.platformId} cancel timed out');
+    } catch (e) {
+      debugPrint('[ConnectorManager] ${connector.platformId} cancel failed: $e');
     }
   }
 }

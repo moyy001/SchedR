@@ -48,7 +48,10 @@ jobs:
           python tools/site.py --output _site "${args[@]}"
           test -s _site/assets/share.png
           test -s _site/catalog.js
-          if grep -Eq 'releases/download/v[0-9.]+/SchedR-v[0-9.]+-Android-arm64-v8a.apk' _site/index.html; then
+          # Release assets may be the generic Android package or an ABI-specific
+          # package. The site builder already verifies that the latest release
+          # contains a real APK; do not make deployment depend on one filename.
+          if grep -Eq 'releases/download/v[0-9.]+/SchedR-v[0-9.]+-[^"/]+\.apk' _site/index.html; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::Waiting for the first signed SchedR APK. Do not promote the legacy package."

@@ -90,8 +90,9 @@ import kotlinx.coroutines.flow.first
 
 // 首页与小组件共用课时计算。前台每 10 秒校时，后台不消费下周预告。
 private const val TICK_MILLIS = 10_000L
-// The global glass bar is overlaid by MainScaffold, so the list viewport must
-// reserve its full footprint instead of only adding scroll padding after items.
+// The global glass bar is overlaid by MainScaffold. Keep the list viewport
+// intact and reserve the bar's footprint as scrollable content padding so the
+// final card is laid out and clipped by its own rounded shape, not the viewport.
 private val HOME_BOTTOM_BAR_INSET = 132.dp
 
 private val DAY_NAMES = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -265,9 +266,13 @@ fun AgendaScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .padding(bottom = HOME_BOTTOM_BAR_INSET),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
+                .weight(1f),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 10.dp,
+                bottom = HOME_BOTTOM_BAR_INSET + 16.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             for (section in settings.homeLayout.visible) {

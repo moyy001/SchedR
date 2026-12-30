@@ -64,3 +64,30 @@ The source repository keeps its required project Pages canonical URL at https://
 - Live APK href unchanged: https://github.com/moyy001/SchedR/releases/download/v2.1.122/SchedR-v2.1.122-Android-arm64-v8a.apk
 
 ### Record read-back
+
+## Legacy screenshot removal 2026-12-30
+
+Deleted from both repositories; only site/assets/clean/*.png remains for the eight interface screenshots.
+
+### Deleted artefacts
+- course-hero.webp
+- course.webp
+- home.webp
+- laundry.webp
+- life.webp
+- night.webp
+- parcel.webp
+- periods.webp
+- theme.webp
+
+### Commands and exits
+- Explicit file deletion in source and root-site mirrors: exit 0
+- node --check site/app.js: exit 0
+- node --check site/catalog.js: exit 0
+- git diff --check: exit 0
+- Source commit 672d7ee and push origin main: exit 0
+- Root-site commit 1b5576e and push origin main: exit 0
+
+### Read-back
+- Source site/assets top-level contains only meteor.png and share.png; clean/ contains 8 PNG screenshots.
+- Root-site assets top-level contains only meteor.png and share.png; clean/ contains 8 PNG screenshots.

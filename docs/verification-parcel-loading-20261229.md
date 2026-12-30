@@ -91,3 +91,15 @@ Deleted from both repositories; only site/assets/clean/*.png remains for the eig
 ### Read-back
 - Source site/assets top-level contains only meteor.png and share.png; clean/ contains 8 PNG screenshots.
 - Root-site assets top-level contains only meteor.png and share.png; clean/ contains 8 PNG screenshots.
+
+## Online deletion verification 2026-12-30
+
+- Root URL https://moyy001.github.io/: HTTP 200.
+- Project URL https://moyy001.github.io/SchedR/: HTTP 200.
+- Root clean course PNG: HTTP 200, 137482 bytes.
+- Project clean course PNG: HTTP 200, 137482 bytes.
+- All 9 old screenshot URLs on both sites: HTTP 404 (18/18).
+- SchedR Pages run 52763810710 for commit 672d7ee: completed successfully.
+- Root-site Pages run 52763818076 for commit 1b5576e: completed successfully.
+
+### Record read-back

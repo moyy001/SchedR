@@ -116,3 +116,11 @@ Deleted from both repositories; only site/assets/clean/*.png remains for the eig
 - Local node --check app.js/catalog.js and git diff --check: exit 0.
 
 ### Record read-back
+
+## Online byte-level image verification 2026-12-30 14:22 UTC
+
+- All 8 clean PNG SHA-256 values from the root site match local files.
+- All 8 clean PNG SHA-256 values from the project site match local files.
+- 16/16 online image hashes match; no stale cached screenshot was served.
+
+### Record read-back

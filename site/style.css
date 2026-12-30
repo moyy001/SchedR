@@ -119,6 +119,7 @@ h1{font-size:clamp(66px,8.4vw,126px);font-weight:720;letter-spacing:-.045em;line
 .phones{--width:clamp(245px,22.7vw,335px);position:relative;height:calc(var(--width)*2.28);max-width:1160px;margin:clamp(33px,5vh,70px) auto -14px;perspective:1800px;transform:translate3d(0,var(--drift),0)}
 .phone{border-radius:13% / 6%;padding:4px;box-shadow:0 24px 64px -18px #10244d66,0 0 0 1px #ffffffd9,inset 0 0 0 1px #dfe8facc;position:relative;transform:var(--turn,none);background:linear-gradient(145deg,#ffffffef,#dbe5f4e8);transition:transform .7s var(--curve);cursor:zoom-in}
 .phone img{width:100%;border-radius:11% / 5.2%;box-shadow:0 0 0 1px #ffffffb8;aspect-ratio:720/1560}
+.mast .phone::after{content:"";position:absolute;z-index:2;inset:4px 4px auto;height:62px;border-radius:11% 11% 0 0;background:linear-gradient(to bottom,var(--paper) 0 72%,transparent);pointer-events:none}
 .phones .phone{width:var(--width);position:absolute;left:50%;top:0;margin-left:calc(var(--width)*-.5)}
 .middle{--turn:translate3d(0,0,10px) rotateX(1deg);z-index:3}
 .left{--turn:translate3d(-92%,7%,-96px) rotate(-7deg) rotateY(12deg);z-index:1;opacity:.52;filter:saturate(.82)}

@@ -54,3 +54,13 @@ The source repository keeps its required project Pages canonical URL at https://
 - Root user-site repository commit 9d0a5a4 already pushed: exit 0
 
 ### Record read-back
+
+## Final deployment verification 2026-12-30
+
+- SchedR project Pages run 20 (commit b741156): completed successfully.
+- Root user-site Pages run 1 (commit 9d0a5a4): completed successfully.
+- Live root DOM: hero=./assets/clean/course.png; frame=./assets/clean/course.png; naturalHeight=1484; old screenshot refs=0.
+- Live project DOM: hero=./assets/clean/course.png; frame=./assets/clean/course.png; naturalHeight=1484; old screenshot refs=0.
+- Live APK href unchanged: https://github.com/moyy001/SchedR/releases/download/v2.1.122/SchedR-v2.1.122-Android-arm64-v8a.apk
+
+### Record read-back

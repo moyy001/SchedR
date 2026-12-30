@@ -116,15 +116,14 @@ h1{font-size:clamp(66px,8.4vw,126px);font-weight:720;letter-spacing:-.045em;line
 .version{color:var(--muted);width:max-content;max-width:100%;justify-content:center;margin:auto;font-size:13px;gap:10px;font-weight:510;min-height:32px}
 .version .os{border-left:1px solid var(--line);padding-left:10px;line-height:1.15}
 .version i,.release:before{content:"";display:inline-block;background:#209665;box-shadow:0 0 0 4px #2bb87c20;width:7px;height:7px;border-radius:50%}
-.phones{--width:clamp(245px,22.7vw,335px);position:relative;height:calc(var(--width)*2.28);max-width:1160px;margin:clamp(33px,5vh,70px) auto -14px;perspective:1800px;transform:translate3d(0,var(--drift),0)}
+.phones{--width:clamp(250px,26vw,380px);position:relative;height:calc(var(--width)*2.12);max-width:760px;margin:clamp(33px,5vh,70px) auto -14px;perspective:1800px;transform:translate3d(0,var(--drift),0)}
+.phones:before{content:"";position:absolute;z-index:0;inset:8% 8% 5%;border-radius:50%;background:radial-gradient(ellipse at center,rgb(var(--haze)/.38),transparent 68%);filter:blur(20px);pointer-events:none}
 .phone{--frame-radius:clamp(30px,7vw,50px);--frame-pad:clamp(4px,.75vw,8px);border-radius:var(--frame-radius);padding:var(--frame-pad);box-shadow:0 28px 70px -30px rgb(16 36 77/.48),0 0 0 1px rgb(var(--soft)/.88),inset 0 0 0 1px var(--line),inset 0 0 18px rgb(24 52 99/.12);position:relative;overflow:hidden;transform:var(--turn,none);background:linear-gradient(145deg,var(--rim),rgb(var(--soft)/.55) 46%,var(--panel));transition:transform .7s var(--curve);cursor:zoom-in}
 .phone::before{content:"";position:absolute;z-index:1;inset:2px;border:1px solid rgb(var(--soft)/.64);border-radius:calc(var(--frame-radius) - 2px);pointer-events:none}
 .phone img{position:relative;z-index:0;width:100%;border-radius:calc(var(--frame-radius) - var(--frame-pad));box-shadow:0 0 0 1px rgb(var(--soft)/.65);aspect-ratio:720/1560}
-.mast .device-frame::after{content:"";position:absolute;z-index:2;inset:var(--frame-pad) var(--frame-pad) auto;height:62px;border-radius:calc(var(--frame-radius) - var(--frame-pad)) calc(var(--frame-radius) - var(--frame-pad)) 0 0;background:linear-gradient(to bottom,var(--paper) 0 72%,transparent);pointer-events:none}
 .phones .phone{width:var(--width);position:absolute;left:50%;top:0;margin-left:calc(var(--width)*-.5)}
-.middle{--turn:translate3d(0,0,10px) rotateX(1deg);z-index:3}
-.left{--turn:translate3d(-92%,7%,-96px) rotate(-7deg) rotateY(12deg);z-index:1;opacity:.52;filter:saturate(.82)}
-.right{--turn:translate3d(92%,7%,-96px) rotate(7deg) rotateY(-12deg);z-index:1;opacity:.52;filter:saturate(.82)}
+.middle{--turn:translate3d(0,0,0) rotateX(0deg);z-index:3}
+.left,.right{display:none}
 @media(hover:hover){
  .button:hover,.icon:hover,.shots button:hover{transform:translateY(-2px) scale(1.028)}
  .phone:hover{transform:var(--turn,translateY(0)) translateY(-10px)}
@@ -294,9 +293,7 @@ footer small a{color:inherit;text-decoration:underline;text-underline-offset:3px
  .slogan{font-size:clamp(23px,5.6vw,32px);margin-top:10px}
  .lede{font-size:15px;max-width:23em;margin:auto;text-wrap:balance}
  .lede span{display:block}
- .phones{--width:min(66vw,280px);margin-top:36px;height:calc(var(--width) * 2.22);overflow:visible}
- .left,.right{display:none}
- .middle{--turn:translate3d(0,0,0) rotateX(0deg);opacity:1;filter:none}
+ .phones{--width:min(72vw,300px);margin-top:36px;height:calc(var(--width) * 2.12);overflow:visible}
  .phones .phone{padding:4px}
  .sky i{top:39%;width:230vw;height:110vw;left:-70%}
  .sky i+i{top:47%}

@@ -103,3 +103,16 @@ Deleted from both repositories; only site/assets/clean/*.png remains for the eig
 - Root-site Pages run 52763818076 for commit 1b5576e: completed successfully.
 
 ### Record read-back
+
+## Website regression verification 2026-12-30 14:20 UTC
+
+- Root and project HTML: HTTP 200; 8 clean screenshot references; 0 old WebP references; APK href unchanged.
+- All 16 clean PNG requests: HTTP 200; every image is 720x1484 with expected bytes.
+- style.css, app.js, catalog.js, robots.txt, sitemap.xml: HTTP 200 on both sites.
+- 39 hash anchors checked on each site: missing=0.
+- JavaScript binding tokens present: modeToggle, openShot, zoomBtn, choices.forEach, showImage, data-mode.
+- Old screenshot URLs: 18/18 HTTP 404 across root and project sites.
+- APK HEAD with redirects: HTTP 200.
+- Local node --check app.js/catalog.js and git diff --check: exit 0.
+
+### Record read-back

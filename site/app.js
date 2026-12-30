@@ -23,7 +23,7 @@
     const mainShot = one('.phone.middle');
     mainShot.dataset.zoom = dark ? 'night' : 'course';
     const screen = one('img', mainShot);
-    screen.src = dark ? './assets/night.webp' : './assets/course-hero.webp';
+    screen.src = dark ? './assets/clean/night.png' : './assets/clean/course.png';
     screen.alt = dark ? '深色主题下实际运行的示例课表' : '实际运行的示例课表';
     one('meta[name="theme-color"]').content = dark ? '#090e18' : '#edf4ff';
     all('[data-mode]', modes).forEach(b => b.setAttribute('aria-pressed', String(mode === b.dataset.mode)));

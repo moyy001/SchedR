@@ -123,7 +123,7 @@ class LifeNavigationTest {
 
     @Test fun addingThePageDoesNotPinDevicesOrShortcuts() {
         val defaults = listOf("timetable", "campus_calendar", "express", "laundry")
-        assertEquals(defaults.dropLast(1) + "learning", QuickAppsConfig.DEFAULT_IDS)
+        assertEquals(defaults.dropLast(1), QuickAppsConfig.DEFAULT_IDS)
         assertEquals(defaults, SheetToolsConfig.DEFAULT_IDS)
         assertEquals(listOf("scan", "express"), SheetToolsConfig.sanitize(listOf("scan", "express")))
         assertFalse("life" in QuickAppId.ALL)

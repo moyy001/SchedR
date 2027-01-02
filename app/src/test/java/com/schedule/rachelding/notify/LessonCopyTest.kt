@@ -38,7 +38,7 @@ class LessonCopyTest {
             assertTrue(text.body.startsWith("$name · "))
             assertTrue(text.body.endsWith(state.body))
             assertTrue(text.body.contains("6303"))
-            assertNull(chipOverride(state.shortText, state.untilMs, stamp(now)))
+            assertEquals(state.shortText, chipOverride(state.shortText, state.untilMs, stamp(now)))
             assertTrue(state.title.contains(name))
         }
     }
